@@ -1,5 +1,6 @@
 package com.example.notivib.framework.utils
 
+import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -29,6 +30,7 @@ object AlarmFallbackNotifier {
 
     private const val SCREEN_REQUEST_CODE = 1001
     private const val STOP_REQUEST_CODE = 1002
+    private const val EXPIRE_REQUEST_CODE = 1004
 
     fun alarmScreenPendingIntent(context: Context): PendingIntent {
         val intent = Intent(context, AlarmActivity::class.java).apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK }
@@ -68,10 +70,12 @@ object AlarmFallbackNotifier {
                 .setContentIntent(screen)
                 .setFullScreenIntent(screen, true)
                 .setTimeoutAfter(ALARM_AUTO_STOP_MILLIS)
+                .setDeleteIntent(expirePendingIntent(context))
                 .addAction(android.R.drawable.ic_menu_close_clear_cancel, "ACKNOWLEDGE", stopPendingIntent(context, entry))
                 .build()
                 .also { if (!vibrationOnly) it.flags = it.flags or Notification.FLAG_INSISTENT }
             manager.notify(FALLBACK_NOTIFICATION_ID, notification)
+            scheduleExpiry(context)
         } catch (e: Exception) {
             ReminderDiagnostics.log(context, "[Alarm] Fallback notification failed: ${e.message}")
         }
@@ -79,6 +83,21 @@ object AlarmFallbackNotifier {
 
     fun cancelAlarm(context: Context) {
         context.getSystemService(NotificationManager::class.java)?.cancel(FALLBACK_NOTIFICATION_ID)
+        context.getSystemService(AlarmManager::class.java)?.cancel(expirePendingIntent(context))
+    }
+
+    // A swipe fires the delete intent; the notification's own timeout removes it silently, so a timer covers that.
+    private fun expirePendingIntent(context: Context): PendingIntent =
+        PendingIntent.getService(
+            context, EXPIRE_REQUEST_CODE,
+            Intent(context, ActiveAlarmService::class.java).apply { action = ActiveAlarmService.ACTION_FALLBACK_EXPIRED },
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+
+    private fun scheduleExpiry(context: Context) {
+        context.getSystemService(AlarmManager::class.java)?.setAndAllowWhileIdle(
+            AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + ALARM_AUTO_STOP_MILLIS, expirePendingIntent(context)
+        )
     }
 
     fun postMissed(context: Context, entry: AlarmEntry, moreCount: Int) {

@@ -29,12 +29,19 @@ object ScheduleReminderManager {
         val now = LocalDateTime.now()
         val (nextStart, nextEnd) = rule.nextReminderBoundaries(if (isRescheduling) now.plusMinutes(1) else now)
 
-        if (nextStart != null) {
+        // A sweep (not a direct save, not a user-forced re-arm) leaves a reminder that is due but not yet delivered alone.
+        val keepPending = isRescheduling && !forceLog
+        if (nextStart != null && !(keepPending && isAwaitingDelivery(context, rule.id, isStart = true))) {
             arm(context, rule, isStart = true, triggerAt = nextStart, forceLog = forceLog)
         }
-        if (nextEnd != null) {
+        if (nextEnd != null && !(keepPending && isAwaitingDelivery(context, rule.id, isStart = false))) {
             arm(context, rule, isStart = false, triggerAt = nextEnd, forceLog = forceLog)
         }
+    }
+
+    private fun isAwaitingDelivery(context: Context, ruleId: String, isStart: Boolean): Boolean {
+        val expected = ReminderStateStore.getExpected(context, ruleId, isStart) ?: return false
+        return !shouldRearm(expected.millis, System.currentTimeMillis())
     }
 
     private fun arm(context: Context, rule: AlarmRule, isStart: Boolean, triggerAt: LocalDateTime, forceLog: Boolean) {
@@ -45,6 +52,7 @@ object ScheduleReminderManager {
             putExtra("RULE_ID", rule.id)
             putExtra("RULE_NAME", rule.ruleName)
             putExtra("IS_START", isStart)
+            putExtra("VIBRATION_ONLY", rule.vibrationOnly)
         }
         val requestCode = (rule.id.hashCode() * 31) + (if (isStart) 1 else 2)
         val pendingIntent = PendingIntent.getBroadcast(
@@ -92,21 +100,16 @@ object ScheduleReminderManager {
     fun cancelAlarm(context: Context, ruleId: String) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
 
-        // Cancel start
-        val startIntent = Intent(context, ScheduleReminderReceiver::class.java)
-        val startRequestCode = (ruleId.hashCode() * 31) + 1
-        val startPendingIntent = PendingIntent.getBroadcast(
-            context, startRequestCode, startIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
-        )
-        alarmManager.cancel(startPendingIntent)
-
-        // Cancel end
-        val endIntent = Intent(context, ScheduleReminderReceiver::class.java)
-        val endRequestCode = (ruleId.hashCode() * 31) + 2
-        val endPendingIntent = PendingIntent.getBroadcast(
-            context, endRequestCode, endIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
-        )
-        alarmManager.cancel(endPendingIntent)
+        // Request codes 1/2 are the start/end reminders, 3/4 their follow-ups.
+        for (offset in 1..4) {
+            val pendingIntent = PendingIntent.getBroadcast(
+                context,
+                (ruleId.hashCode() * 31) + offset,
+                Intent(context, ScheduleReminderReceiver::class.java),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+            )
+            alarmManager.cancel(pendingIntent)
+        }
 
         ReminderStateStore.clearAllForRule(context, ruleId)
     }
@@ -153,8 +156,7 @@ object ScheduleReminderManager {
      */
     fun rescheduleAll(context: Context, rules: List<AlarmRule>, logMissed: Boolean = true, forceLog: Boolean = false) {
         if (logMissed) {
-            val graceMillis = 2 * 60_000L
-            val expired = ReminderStateStore.allExpired(context, System.currentTimeMillis(), graceMillis)
+            val expired = ReminderStateStore.allExpired(context, System.currentTimeMillis(), REMINDER_LATE_DELIVERY_MILLIS)
             for (entry in expired) {
                 val rule = rules.find { it.id == entry.ruleId }
                 if (rule != null && rule.isActive && rule.remindSchedule) {

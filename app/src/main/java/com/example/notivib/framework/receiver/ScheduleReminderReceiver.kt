@@ -5,14 +5,20 @@ import android.content.Context
 import android.content.Intent
 import com.example.notivib.framework.service.ActiveAlarmService
 import com.example.notivib.domain.manager.ScheduleReminderManager
+import com.example.notivib.domain.manager.shouldRing
 import com.example.notivib.domain.repository.RuleRepository
+import com.example.notivib.framework.utils.AlarmEntry
+import com.example.notivib.framework.utils.AlarmFallbackNotifier
+import com.example.notivib.framework.utils.EngineState
 import com.example.notivib.framework.utils.ReminderDiagnostics
 import com.example.notivib.framework.utils.ReminderStateStore
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -20,6 +26,11 @@ class ScheduleReminderReceiver : BroadcastReceiver() {
 
     @Inject
     lateinit var repository: RuleRepository
+
+    private companion object {
+        const val RULE_LOOKUP_TIMEOUT_MILLIS = 5_000L
+    }
+
     override fun onReceive(context: Context, intent: Intent) {
         val appName = intent.getStringExtra("APP_NAME") ?: "An App"
         val ruleId = intent.getStringExtra("RULE_ID")
@@ -34,41 +45,42 @@ class ScheduleReminderReceiver : BroadcastReceiver() {
             if (isStart) ActiveAlarmService.MODE_SCHEDULE_START else ActiveAlarmService.MODE_SCHEDULE_END
         }
 
-        val serviceIntent = Intent(context, ActiveAlarmService::class.java).apply {
-            action = ActiveAlarmService.ACTION_START
-            putExtra("APP_NAME", appName)
-            putExtra("KEYWORD", "Schedule")
-            putExtra("RULE_ID", ruleId)
-            putExtra("RULE_NAME", ruleName)
-            putExtra(ActiveAlarmService.EXTRA_ALARM_MODE, mode)
-        }
-
-        try {
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-                context.startForegroundService(serviceIntent)
-            } else {
-                context.startService(serviceIntent)
-            }
-            val verb = if (isFollowUp) "Follow-up fired" else "Fired"
-            ReminderDiagnostics.log(context, "[Reminder] $verb $label \"$ruleName\" -> alarm started")
-        } catch (e: Exception) {
-            ReminderDiagnostics.log(context, "[Reminder] FAILED $label \"$ruleName\": ${e.message}")
-        }
-
-        // goAsync() + a finally-finish keeps the process alive long enough for the reschedule
-        // coroutine below to complete even if the system is about to kill it; any Throwable is
-        // caught so it can never crash the process.
+        // goAsync() + a finally-finish keeps the process alive long enough for the rule lookup and the
+        // reschedule below to complete even if the system is about to kill it; any Throwable is caught
+        // so it can never crash the process.
         val pendingResult = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
+                // null = the lookup failed or timed out, which is not the same as the rule being gone.
+                val rules = try {
+                    withTimeoutOrNull(RULE_LOOKUP_TIMEOUT_MILLIS) { repository.getRules().firstOrNull() }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    null
+                }
+                val rule = rules?.find { it.id == ruleId }
+                val engineOn = EngineState.shouldIntercept(context)
+
+                if (shouldRing(rule, engineOn, lookupFailed = rules == null)) {
+                    val vibrationOnly = rule?.vibrationOnly ?: intent.getBooleanExtra("VIBRATION_ONLY", false)
+                    ring(context, ruleId, vibrationOnly, appName, ruleName, mode, isFollowUp, label)
+                } else {
+                    ReminderDiagnostics.log(
+                        context,
+                        "[Reminder] Skipped $label \"$ruleName\": rule removed or off, reminders off, or engine suspended"
+                    )
+                }
+
                 if (ruleId != null && !isFollowUp) {
                     // Clear the expected-fire marker for the key that just fired, before
                     // re-arming the next occurrence.
                     ReminderStateStore.clearExpected(context, ruleId, isStart)
-
-                    val rules = repository.getRules().firstOrNull() ?: emptyList()
-                    val rule = rules.find { it.id == ruleId }
-                    if (rule != null) {
+                    if (rules == null) {
+                        // Rules unreadable right now: a full sweep re-arms the chain once they are.
+                        ReminderDiagnostics.log(context, "[Reminder] Could not read rules after $label \"$ruleName\" — re-arm requested")
+                        context.sendBroadcast(Intent(context, ScheduleReceiver::class.java))
+                    } else if (rule != null) {
                         try {
                             ScheduleReminderManager.scheduleForRule(context, rule, isRescheduling = true)
                         } catch (e: Exception) {
@@ -82,6 +94,40 @@ class ScheduleReminderReceiver : BroadcastReceiver() {
             } finally {
                 pendingResult.finish()
             }
+        }
+    }
+
+    private fun ring(
+        context: Context,
+        ruleId: String?,
+        vibrationOnly: Boolean,
+        appName: String,
+        ruleName: String,
+        mode: Int,
+        isFollowUp: Boolean,
+        label: String
+    ) {
+        val serviceIntent = Intent(context, ActiveAlarmService::class.java).apply {
+            action = ActiveAlarmService.ACTION_START
+            putExtra("APP_NAME", appName)
+            putExtra("KEYWORD", "Schedule")
+            putExtra("RULE_ID", ruleId)
+            putExtra("RULE_NAME", ruleName)
+            putExtra("VIBRATION_ONLY", vibrationOnly)
+            putExtra(ActiveAlarmService.EXTRA_ALARM_MODE, mode)
+        }
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                context.startForegroundService(serviceIntent)
+            } else {
+                context.startService(serviceIntent)
+            }
+            val verb = if (isFollowUp) "Follow-up fired" else "Fired"
+            ReminderDiagnostics.log(context, "[Reminder] $verb $label \"$ruleName\" -> alarm started")
+        } catch (e: Exception) {
+            // Android 12+ can refuse the service start; the reminder must still reach the user.
+            ReminderDiagnostics.log(context, "[Reminder] FAILED $label \"$ruleName\": ${e.message} — using fallback notification")
+            AlarmFallbackNotifier.postAlarm(context, AlarmEntry(appName, "Schedule", ruleName, ruleId, mode), vibrationOnly)
         }
     }
 }

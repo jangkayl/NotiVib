@@ -42,6 +42,7 @@ class ActiveAlarmService : Service() {
     companion object {
         const val ACTION_START = "ACTION_START"
         const val ACTION_STOP = "ACTION_STOP"
+        const val ACTION_FALLBACK_EXPIRED = "ACTION_FALLBACK_EXPIRED"
         private const val CHANNEL_ID = "alarm_channel"
         private const val NOTIFICATION_ID = 1001
         const val EXTRA_ALARM_MODE = "ALARM_MODE"
@@ -91,6 +92,11 @@ class ActiveAlarmService : Service() {
             }
             ACTION_STOP -> {
                 handleStop(intent, startId)
+                START_NOT_STICKY
+            }
+            ACTION_FALLBACK_EXPIRED -> {
+                handleFallbackExpired()
+                if (!ringing) stopSelfResult(startId)
                 START_NOT_STICKY
             }
             else -> {
@@ -189,11 +195,21 @@ class ActiveAlarmService : Service() {
         }
     }
 
+    // The fallback notification was swiped away or timed out. A service-run alarm is never ended this way.
+    private fun handleFallbackExpired() {
+        if (ringing) return
+        AlarmFallbackNotifier.cancelAlarm(this)
+        AlarmState.clear()?.let { expire(it) }
+    }
+
     private fun onAutoStop() {
         val snapshot = AlarmState.clear()
         endRinging(null)
-        if (snapshot == null) return
-        ReminderDiagnostics.log(this, "[Alarm] Auto-stopped after 10 minutes without acknowledgement")
+        if (snapshot != null) expire(snapshot)
+    }
+
+    private fun expire(snapshot: AlarmSnapshot) {
+        ReminderDiagnostics.log(this, "[Alarm] Not acknowledged: stopped without an answer (10-minute limit or notification dismissed)")
         AlarmFallbackNotifier.postMissed(this, snapshot.primary, snapshot.moreCount)
         val entry = snapshot.primary
         if (schedulesFollowUp(entry.mode) && !entry.ruleId.isNullOrEmpty()) {

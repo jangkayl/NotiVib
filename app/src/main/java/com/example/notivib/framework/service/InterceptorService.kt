@@ -2,6 +2,8 @@ package com.example.notivib.framework.service
 
 import android.content.ComponentName
 import android.content.Intent
+import android.os.Process
+import android.os.SystemClock
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import com.example.notivib.domain.manager.ProtectedNoticeManager
@@ -31,6 +33,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -43,6 +46,15 @@ class InterceptorService : NotificationListenerService() {
         val connectionState: StateFlow<Boolean> = connected.asStateFlow()
 
         val isConnected: Boolean get() = connected.value
+
+        private fun markDisconnected() {
+            if (connected.getAndUpdate { false }) downSinceElapsed = SystemClock.elapsedRealtime()
+        }
+
+        /** Elapsed-realtime since which the listener has been down; the process start until the first disconnect. */
+        @Volatile
+        var downSinceElapsed: Long = Process.getStartElapsedRealtime()
+            private set
     }
 
     @Inject
@@ -102,7 +114,7 @@ class InterceptorService : NotificationListenerService() {
 
     override fun onListenerDisconnected() {
         super.onListenerDisconnected()
-        connected.value = false
+        markDisconnected()
         notificationLogRepository.addConnectionLog("[Engine Diagnostic] Listener disconnected — attempting automatic rebind")
         try {
             requestRebind(ComponentName(this, InterceptorService::class.java))
@@ -113,7 +125,7 @@ class InterceptorService : NotificationListenerService() {
 
     override fun onDestroy() {
         super.onDestroy()
-        connected.value = false
+        markDisconnected()
         queue.close()
         scope.cancel()
     }

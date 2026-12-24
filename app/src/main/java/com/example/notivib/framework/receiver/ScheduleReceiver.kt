@@ -3,12 +3,16 @@ package com.example.notivib.framework.receiver
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.os.SystemClock
+import androidx.core.app.NotificationManagerCompat
 import com.example.notivib.domain.manager.ScheduleManager
 import com.example.notivib.domain.manager.ScheduleReminderManager
 import com.example.notivib.domain.repository.RuleRepository
 import com.example.notivib.framework.service.EngineForegroundService
+import com.example.notivib.framework.service.InterceptorService
 import com.example.notivib.framework.utils.EngineState
 import com.example.notivib.framework.utils.ReminderDiagnostics
+import com.example.notivib.framework.utils.listenerDownTooLong
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -51,12 +55,22 @@ class ScheduleReceiver : BroadcastReceiver() {
                 }
 
                 ScheduleReminderManager.rescheduleAll(context, rules, forceLog = intent.getBooleanExtra(EXTRA_VERBOSE, false))
+                warnIfListenerDown(context)
             } catch (t: Throwable) {
                 ReminderDiagnostics.log(context, "[Reminder] FAILED to re-arm reminders: ${t.message}")
             } finally {
                 pendingResult.finish()
             }
         }
+    }
+
+    // The ongoing status notification can keep saying "Active" while the system has dropped the listener.
+    private fun warnIfListenerDown(context: Context) {
+        if (!EngineState.shouldIntercept(context)) return
+        if (context.packageName !in NotificationManagerCompat.getEnabledListenerPackages(context)) return
+        if (!listenerDownTooLong(InterceptorService.isConnected, InterceptorService.downSinceElapsed, SystemClock.elapsedRealtime())) return
+        ReminderDiagnostics.log(context, "[Engine Diagnostic] Notification listener is not connected — warning the user")
+        EngineForegroundService.showInterruptedBanner(context, "Notification monitoring is not connected. Tap restart.")
     }
 
     companion object {
