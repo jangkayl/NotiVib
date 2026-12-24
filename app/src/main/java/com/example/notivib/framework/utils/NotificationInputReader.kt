@@ -89,7 +89,9 @@ object NotificationInputReader {
             messages = messages,
             inboxLines = inboxLines,
             isNoise = noise.isNoise(),
-            onlyAlertOnce = notification.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0
+            onlyAlertOnce = notification.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0,
+            rereadNoise = !noise.progress && !noise.media && !noise.groupSummaryWithChild &&
+                noise.category != "transport" && noise.category != "progress"
         )
     }
 

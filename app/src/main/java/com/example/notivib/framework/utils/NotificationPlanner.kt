@@ -86,7 +86,9 @@ class NotificationInput(
     val inboxLines: List<String>?,
     val isNoise: Boolean,
     /** FLAG_ONLY_ALERT_ONCE: the app says an identical repost is an update, not a new alert. */
-    val onlyAlertOnce: Boolean = false
+    val onlyAlertOnce: Boolean = false,
+    /** A status notification whose changed text can be an alert, unlike progress, media or a group summary. */
+    val rereadNoise: Boolean = true
 )
 
 class ProcessingPlan(
@@ -95,7 +97,9 @@ class ProcessingPlan(
     val searchText: String,
     /** One entry per new message; each becomes its own protected notice. */
     val units: List<MessageSnapshot>,
-    val isNoise: Boolean
+    val isNoise: Boolean,
+    /** What each message is matched against on its own; index i belongs to units[i] when i is within units. */
+    val segments: List<String>
 )
 
 /**
@@ -109,7 +113,7 @@ class NotificationTracker(private val maxKeys: Int = 500) {
         var inbox: List<String>?,
         var fingerprint: String?,
         var postTime: Long,
-        var noiseHandled: Boolean
+        var noiseText: String?
     )
 
     private val states = object : LinkedHashMap<String, State>(16, 0.75f, true) {
@@ -120,7 +124,14 @@ class NotificationTracker(private val maxKeys: Int = 500) {
     @Synchronized
     fun plan(input: NotificationInput, lastProcessedAt: Long): ProcessingPlan? {
         val state = states[input.key]
-        if (input.isNoise && state?.noiseHandled == true) return null
+        // Digits are left out so that timers and counters do not read as new text.
+        val noiseText = if (!input.isNoise) null else {
+            val parts = listOf(input.title, input.conversationTitle, input.subText, input.text, input.bigText) +
+                input.messages.orEmpty().map { it.body } + input.inboxLines.orEmpty()
+            parts.joinToString("\u0000").filterNot { it.isDigit() }
+        }
+        val seenNoise = state?.noiseText
+        if (input.isNoise && seenNoise != null && (!input.rereadNoise || seenNoise == noiseText)) return null
 
         var fingerprint: String? = null
         val units: List<MessageSnapshot> = when {
@@ -138,7 +149,7 @@ class NotificationTracker(private val maxKeys: Int = 500) {
             }
         }
 
-        val updated = state ?: State(null, null, null, 0L, false).also { states[input.key] = it }
+        val updated = state ?: State(null, null, null, 0L, null).also { states[input.key] = it }
         // A noise pass must not make the same content look already seen once it stops being noise.
         if (!input.isNoise) {
             updated.messages = input.messages
@@ -146,15 +157,21 @@ class NotificationTracker(private val maxKeys: Int = 500) {
             updated.fingerprint = fingerprint
             updated.postTime = input.postTime
         }
-        updated.noiseHandled = input.isNoise
+        updated.noiseText = noiseText
 
         if (units.isEmpty()) return null
 
-        val searchText = NotificationTextExtractor.combine(
-            listOf(input.conversationTitle, input.subText, input.text) +
-                units.map { "${it.sender} ${it.body}".trim() }
-        )
-        return ProcessingPlan(input.title, searchText, units, input.isNoise)
+        val lines = units.map { "${it.sender} ${it.body}".trim() }
+        val context = listOf(input.conversationTitle, input.subText)
+        val searchText = NotificationTextExtractor.combine(context + input.text + lines)
+        val segments = if (units.size < 2) {
+            listOf(searchText)
+        } else {
+            // EXTRA_TEXT usually repeats one of the messages; it gets its own segment only when it does not.
+            val extra = input.text.trim().takeIf { text -> text.isNotEmpty() && units.none { text in it.body } }
+            (lines + listOfNotNull(extra)).map { NotificationTextExtractor.combine(context + it) }
+        }
+        return ProcessingPlan(input.title, searchText, units, input.isNoise, segments)
     }
 
     /** Call when the notification is removed, or when processing failed so the next post is treated as new. */

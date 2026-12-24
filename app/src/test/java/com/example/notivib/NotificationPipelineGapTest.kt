@@ -99,10 +99,11 @@ class NotificationPipelineGapTest {
     }
 
     @Test
-    fun noiseKeywordNotificationWithChangedText_isOnlyHandledOnceByDesign() {
+    fun noiseKeywordNotificationWithChangedText_isReadAgain() {
         val t = NotificationTracker()
         assertNotNull(t.plan(plain("call", 1, noise = true), 0))
-        assertNull(t.plan(plain("call critical", 2, noise = true), 0))
+        assertNotNull(t.plan(plain("call critical", 2, noise = true), 0))
+        assertNull(t.plan(plain("call critical", 3, noise = true), 0))
     }
 
     // Gaps found by the tester, now fixed.

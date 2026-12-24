@@ -189,7 +189,9 @@ class InterceptorService : NotificationListenerService() {
             // Fall back to the package name.
         }
 
-        val result = evaluateNotificationUseCase.evaluate(packageName, appName, plan.title, plan.searchText, plan.isNoise)
+        val result = evaluateNotificationUseCase.evaluate(
+            packageName, appName, plan.title, plan.searchText, plan.isNoise, plan.segments
+        )
 
         logHistory(result, plan, packageName, appName)
 
@@ -205,9 +207,9 @@ class InterceptorService : NotificationListenerService() {
                         val parsed = parseKeywords(ringMatch.rule.keyword)
                         if (parsed.isNotEmpty()) parsed.joinToString(", ") else "Any"
                     }
-                    val last = plan.units.lastOrNull()
-                    val body = (last?.body ?: "").ifBlank { input.bigText.ifBlank { input.text } }.take(500)
-                    val sender = listOf(input.conversationTitle, last?.sender ?: "")
+                    val matched = plan.units.getOrNull(ringMatch.segment) ?: plan.units.lastOrNull()
+                    val body = (matched?.body ?: "").ifBlank { input.bigText.ifBlank { input.text } }.take(500)
+                    val sender = listOf(input.conversationTitle, matched?.sender ?: "")
                         .filter { it.isNotBlank() }
                         .distinct()
                         .joinToString(" · ")

@@ -3,6 +3,7 @@ package com.example.notivib.framework.service
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -45,6 +46,8 @@ class ActiveAlarmService : Service() {
         const val ACTION_FALLBACK_EXPIRED = "ACTION_FALLBACK_EXPIRED"
         const val ACTION_SCREEN_SHOWN = "ACTION_SCREEN_SHOWN"
         const val ACTION_SCREEN_LEFT = "ACTION_SCREEN_LEFT"
+        private const val ACTION_DISMISSED = "ACTION_DISMISSED"
+        private const val DISMISSED_REQUEST_CODE = 1005
         private const val CHANNEL_ID = "alarm_channel"
         private const val NOTIFICATION_ID = 1001
         private const val QUIET_CHANNEL_ID = "alarm_on_screen_channel"
@@ -108,6 +111,11 @@ class ActiveAlarmService : Service() {
             }
             ACTION_SCREEN_SHOWN, ACTION_SCREEN_LEFT -> {
                 showNotificationFor(intent.action == ACTION_SCREEN_SHOWN)
+                if (!ringing) stopSelfResult(startId)
+                START_NOT_STICKY
+            }
+            ACTION_DISMISSED -> {
+                repostNotification()
                 if (!ringing) stopSelfResult(startId)
                 START_NOT_STICKY
             }
@@ -266,6 +274,18 @@ class ActiveAlarmService : Service() {
         }
     }
 
+    // Android 14+ lets the user swipe a foreground service notification away, and it carries the
+    // only button that is always reachable, so an alarm still ringing puts it back.
+    private fun repostNotification() {
+        if (!ringing) return
+        val snapshot = AlarmState.snapshot.value ?: return
+        try {
+            startForeground(notificationId(), buildNotification(snapshot))
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+    }
+
     private fun notificationId() = if (screenShown) QUIET_NOTIFICATION_ID else NOTIFICATION_ID
 
     private fun notify(notification: Notification) {
@@ -289,6 +309,13 @@ class ActiveAlarmService : Service() {
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setOngoing(true)
             .setContentIntent(screen)
+            .setDeleteIntent(
+                PendingIntent.getService(
+                    this, DISMISSED_REQUEST_CODE,
+                    Intent(this, ActiveAlarmService::class.java).setAction(ACTION_DISMISSED),
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+                )
+            )
 
         if (!screenShown) builder.setFullScreenIntent(screen, true)
 

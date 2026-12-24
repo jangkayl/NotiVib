@@ -9,6 +9,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import com.example.notivib.framework.receiver.ScheduleReceiver
+import com.example.notivib.framework.utils.AlarmState
+import com.example.notivib.framework.utils.shouldCloseAlarmScreen
+import com.example.notivib.presentation.alarm.AlarmActivity
 import com.example.notivib.framework.utils.EngineState
 import com.example.notivib.presentation.navigation.AppNavigation
 import com.example.notivib.presentation.theme.NotiVibTheme
@@ -56,6 +59,11 @@ class MainActivity : ComponentActivity() {
         // Re-arm schedule + reminder alarms whenever the app is opened. Alarms use
         // FLAG_UPDATE_CURRENT with fixed request codes, so this broadcast is idempotent.
         sendBroadcast(Intent(this, ScheduleReceiver::class.java))
+        // A ringing alarm must be stoppable even when its notification is blocked or was never shown.
+        // Not for an expired one: its screen closes itself at once, which would resume this activity again and loop.
+        if (!shouldCloseAlarmScreen(AlarmState.snapshot.value, System.currentTimeMillis())) {
+            startActivity(Intent(this, AlarmActivity::class.java))
+        }
     }
 
     companion object {

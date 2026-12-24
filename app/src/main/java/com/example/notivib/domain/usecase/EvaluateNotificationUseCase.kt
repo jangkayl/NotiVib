@@ -11,7 +11,8 @@ import com.example.notivib.domain.util.normalizeForMatch
 import java.time.LocalDateTime
 import javax.inject.Inject
 
-data class RuleMatch(val rule: AlarmRule, val matchedKeywords: List<String> = emptyList())
+/** [segment] is the index of the first message the rule matched. */
+data class RuleMatch(val rule: AlarmRule, val matchedKeywords: List<String> = emptyList(), val segment: Int = 0)
 
 sealed class EvaluationResult {
     /** [matches] is never empty and keeps rule order. Callers act on [ringMatch] and [protectRule]. */
@@ -45,12 +46,22 @@ class EvaluateNotificationUseCase @Inject constructor(
     /**
      * [isNoise] marks status notifications (ongoing, progress, media, grouped summaries): intercept-all
      * rules skip them, keyword rules still match, and they are never muted.
+     *
+     * [segments] holds one text per new message. A rule's keywords and ignored keywords are checked within
+     * one message at a time, so an ignored word in one message cannot silence another.
      */
-    suspend fun evaluate(packageName: String, appName: String, title: String, text: String, isNoise: Boolean = false): EvaluationResult {
+    suspend fun evaluate(
+        packageName: String,
+        appName: String,
+        title: String,
+        text: String,
+        isNoise: Boolean = false,
+        segments: List<String> = listOf(text)
+    ): EvaluationResult {
         val rules = repository.getRules().firstOrNull() ?: return EvaluationResult.Ignore
         val now = nowProvider.now()
         val normTitle = normalizeForMatch(title)
-        val normText = normalizeForMatch(text)
+        val normSegments = segments.map { normalizeForMatch(it) }
 
         val matches = mutableListOf<RuleMatch>()
         var pendingMute: EvaluationResult.Mute? = null
@@ -71,17 +82,26 @@ class EvaluateNotificationUseCase @Inject constructor(
                 if (!isAnyApp) isAppRuleActive = true
                 val keywords = parseKeywords(rule.keyword)
                 if (isNoise && keywords.isEmpty()) continue
-                val matchedKwList = keywords.filter { kw ->
-                    val nk = normalizeForMatch(kw)
-                    containsKeyword(normTitle, nk, rule.matchWholeWord) || containsKeyword(normText, nk, rule.matchWholeWord)
-                }
+                val ignored = parseKeywords(rule.ignoredKeywords).map { normalizeForMatch(it) }
+                fun has(haystack: String, keyword: String) = containsKeyword(haystack, keyword, rule.matchWholeWord)
 
-                if (keywords.isEmpty() || matchedKwList.isNotEmpty()) {
-                    val isIgnored = parseKeywords(rule.ignoredKeywords).any { ik ->
-                        val ni = normalizeForMatch(ik)
-                        containsKeyword(normTitle, ni, rule.matchWholeWord) || containsKeyword(normText, ni, rule.matchWholeWord)
+                val matchedKeywords = LinkedHashSet<String>()
+                var firstSegment = -1
+                if (ignored.none { has(normTitle, it) }) {
+                    normSegments.forEachIndexed { index, segment ->
+                        if (ignored.any { has(segment, it) }) return@forEachIndexed
+                        val found = keywords.filter { kw ->
+                            val nk = normalizeForMatch(kw)
+                            has(normTitle, nk) || has(segment, nk)
+                        }
+                        if (keywords.isEmpty() || found.isNotEmpty()) {
+                            if (firstSegment < 0) firstSegment = index
+                            matchedKeywords.addAll(found)
+                        }
                     }
-                    if (!isIgnored) matches.add(RuleMatch(rule, matchedKwList))
+                }
+                if (firstSegment >= 0) {
+                    matches.add(RuleMatch(rule, keywords.filter { it in matchedKeywords }, firstSegment))
                 }
             } else if (rule.muteOutsideSchedule && !isAnyApp) {
                 pendingMute = EvaluationResult.Mute(rule)
