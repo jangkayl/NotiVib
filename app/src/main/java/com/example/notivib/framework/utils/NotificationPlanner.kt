@@ -95,9 +95,7 @@ class ProcessingPlan(
     val searchText: String,
     /** One entry per new message; each becomes its own protected notice. */
     val units: List<MessageSnapshot>,
-    val isNoise: Boolean,
-    /** FLAG_ONLY_ALERT_ONCE: the app says an identical repost is an update, not a new alert. */
-    val onlyAlertOnce: Boolean = false
+    val isNoise: Boolean
 )
 
 /**
