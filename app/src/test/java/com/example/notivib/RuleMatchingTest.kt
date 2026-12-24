@@ -65,6 +65,17 @@ class RuleMatchingTest {
     }
 
     @Test
+    fun alarmStopsItselfOnlyWhenEveryRingingRuleAsksFor() {
+        val stops = rule("s").copy(autoStop = true)
+        val stays = rule("k")
+        fun autoStop(vararg rules: AlarmRule) = (evaluate(rules.toList()) as EvaluationResult.TriggerAlarm).autoStop
+        assertEquals(false, autoStop(stays))
+        assertEquals(true, autoStop(stops))
+        assertEquals(false, autoStop(stops, stays))
+        assertEquals(true, autoStop(stops, rule("p", ring = false, protect = true)))
+    }
+
+    @Test
     fun audibleRuleBeatsVibrationOnlyRule() {
         val soft = rule("soft", vibrationOnly = true)
         val loud = rule("loud")

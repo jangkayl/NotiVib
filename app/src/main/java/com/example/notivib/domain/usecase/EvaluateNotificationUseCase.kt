@@ -26,6 +26,9 @@ sealed class EvaluationResult {
                 return ringing.firstOrNull { !it.rule.vibrationOnly } ?: ringing.firstOrNull()
             }
         val ringRule: AlarmRule? get() = ringMatch?.rule
+
+        /** One ringing rule that must be acknowledged keeps the alarm going. */
+        val autoStop: Boolean get() = matches.filter { it.rule.ringAlarm }.all { it.rule.autoStop }
         val protectRule: AlarmRule? get() = matches.firstOrNull { it.rule.protectNotification }?.rule
 
         /** The rule to name in history: the ringing one, else the first match. */

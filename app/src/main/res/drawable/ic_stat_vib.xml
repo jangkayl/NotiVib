@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <group
+        android:translateX="1"
+        android:translateY="1"
+        android:scaleX="0.07857"
+        android:scaleY="0.07857">
+        <path
+            android:pathData="M122.5 90.7812L156.406 29.5312L155.312 63.4375L187.031 53.5938L156.406 94.0625L122.5 90.7812Z"
+            android:fillColor="#FFFFFF"
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="14.2188"
+            android:strokeLineJoin="round" />
+        <path
+            android:fillType="evenOdd"
+            android:fillColor="#FFFFFF"
+            android:pathData="M140 80.9375C205.625 80.9375 237.344 120.312 237.344 169.531C237.344 222.031 205.625 239.531 140 239.531C74.375 239.531 42.6562 222.031 42.6562 169.531C42.6562 120.312 74.375 80.9375 140 80.9375ZM106.094 181.562C123.612 181.562 137.812 167.362 137.812 149.844C137.812 132.326 123.612 118.125 106.094 118.125C88.576 118.125 74.375 132.326 74.375 149.844C74.375 167.362 88.576 181.562 106.094 181.562ZM173.906 181.562C191.424 181.562 205.625 167.362 205.625 149.844C205.625 132.326 191.424 118.125 173.906 118.125C156.388 118.125 142.188 132.326 142.188 149.844C142.188 167.362 156.388 181.562 173.906 181.562Z" />
+    </group>
+</vector>

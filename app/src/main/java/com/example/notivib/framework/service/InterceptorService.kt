@@ -205,11 +205,22 @@ class InterceptorService : NotificationListenerService() {
                         val parsed = parseKeywords(ringMatch.rule.keyword)
                         if (parsed.isNotEmpty()) parsed.joinToString(", ") else "Any"
                     }
+                    val last = plan.units.lastOrNull()
+                    val body = (last?.body ?: "").ifBlank { input.bigText.ifBlank { input.text } }.take(500)
+                    val sender = listOf(input.conversationTitle, last?.sender ?: "")
+                        .filter { it.isNotBlank() }
+                        .distinct()
+                        .joinToString(" · ")
+                        .ifEmpty { plan.title }
                     triggerAlarm(
                         appName = appName,
                         keyword = matchedKwDisplay,
                         vibrationOnly = ringMatch.rule.vibrationOnly,
-                        ruleName = ringMatch.rule.ruleName
+                        autoStop = result.autoStop,
+                        ruleName = ringMatch.rule.ruleName,
+                        packageName = packageName,
+                        body = body,
+                        sender = sender
                     )
                 }
 
@@ -301,13 +312,26 @@ class InterceptorService : NotificationListenerService() {
         }
     }
 
-    private fun triggerAlarm(appName: String, keyword: String, vibrationOnly: Boolean, ruleName: String) {
+    private fun triggerAlarm(
+        appName: String,
+        keyword: String,
+        vibrationOnly: Boolean,
+        autoStop: Boolean,
+        ruleName: String,
+        packageName: String,
+        body: String,
+        sender: String
+    ) {
         val intent = Intent(this, ActiveAlarmService::class.java).apply {
             action = ActiveAlarmService.ACTION_START
             putExtra("APP_NAME", appName)
             putExtra("KEYWORD", keyword)
             putExtra("VIBRATION_ONLY", vibrationOnly)
+            putExtra("AUTO_STOP", autoStop)
             putExtra("RULE_NAME", ruleName)
+            putExtra("PACKAGE_NAME", packageName)
+            putExtra("MESSAGE_TEXT", body)
+            putExtra("MESSAGE_SENDER", sender)
         }
         try {
             startForegroundService(intent)
@@ -315,8 +339,18 @@ class InterceptorService : NotificationListenerService() {
             notificationLogRepository.addSystemLog("[Engine Error] Failed to start alarm, using fallback notification: ${e.message}")
             AlarmFallbackNotifier.postAlarm(
                 this,
-                AlarmEntry(appName, keyword, ruleName, ruleId = null, mode = ActiveAlarmService.MODE_INTERCEPT),
-                vibrationOnly
+                AlarmEntry(
+                    appName = appName,
+                    keyword = keyword,
+                    ruleName = ruleName,
+                    ruleId = null,
+                    mode = ActiveAlarmService.MODE_INTERCEPT,
+                    packageName = packageName,
+                    messageText = body,
+                    messageSender = sender
+                ),
+                vibrationOnly,
+                autoStop
             )
         }
     }

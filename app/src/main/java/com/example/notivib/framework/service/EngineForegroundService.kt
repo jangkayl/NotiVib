@@ -60,9 +60,10 @@ class EngineForegroundService : Service() {
         )
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("NotiVib Active")
+            .setContentTitle("NotiVib active")
             .setContentText("Monitoring notifications based on your rules.")
-            .setSmallIcon(android.R.drawable.ic_dialog_info) // Fallback icon
+            .setSmallIcon(com.example.notivib.R.drawable.ic_stat_vib)
+            .setLargeIcon(com.example.notivib.presentation.components.vib.VibNotificationBitmap.render(this, com.example.notivib.presentation.components.vib.VibMood.HAPPY))
             .setContentIntent(pendingIntent)
             .setOngoing(true)
             .build()
@@ -93,7 +94,7 @@ class EngineForegroundService : Service() {
         }
 
         /**
-         * Posts the "Engine Interrupted" banner with a Restart action, but only if the user has foreground
+         * Posts the "Engine interrupted" banner with a Restart action, but only if the user has foreground
          * notifications enabled. A plain notification: starting a service for it can be refused in the
          * background, which would hide the very warning it carries. Safe to call from any context.
          */
@@ -109,11 +110,12 @@ class EngineForegroundService : Service() {
                     PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
                 )
                 val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-                    .setContentTitle("Engine Interrupted")
-                    .setContentText(reason ?: "Notification monitoring was interrupted. Tap restart.")
-                    .setSmallIcon(android.R.drawable.ic_dialog_alert) // Fallback icon
+                    .setContentTitle("Engine interrupted")
+                    .setContentText(reason ?: "The notification listener was disconnected.")
+                    .setSmallIcon(com.example.notivib.R.drawable.ic_stat_vib)
+                    .setLargeIcon(com.example.notivib.presentation.components.vib.VibNotificationBitmap.render(context, com.example.notivib.presentation.components.vib.VibMood.DOUBT))
                     .setContentIntent(open)
-                    .addAction(android.R.drawable.ic_menu_rotate, "Restart Engine", restart)
+                    .addAction(android.R.drawable.ic_menu_rotate, "Restart engine", restart)
                     .setAutoCancel(true)
                     .build()
                 context.getSystemService(NotificationManager::class.java)

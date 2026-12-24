@@ -8,6 +8,8 @@ import android.os.Build
 import android.util.Log
 import com.example.notivib.domain.model.AlarmRule
 import com.example.notivib.domain.model.nextReminderBoundaries
+import com.example.notivib.domain.model.occurrences
+import com.example.notivib.domain.model.parseKeywords
 import com.example.notivib.framework.receiver.ScheduleReminderReceiver
 import com.example.notivib.framework.utils.ReminderDiagnostics
 import com.example.notivib.framework.utils.ReminderStateStore
@@ -47,12 +49,23 @@ object ScheduleReminderManager {
     private fun arm(context: Context, rule: AlarmRule, isStart: Boolean, triggerAt: LocalDateTime, forceLog: Boolean) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val label = if (isStart) "START" else "END"
+        val boundaryMinute = triggerAt.hour * 60 + triggerAt.minute
+        val endMinute = if (isStart) {
+            rule.occurrences(triggerAt.toLocalDate())
+                .firstOrNull { it.first == triggerAt }
+                ?.second
+                ?.let { it.hour * 60 + it.minute }
+        } else null
+        val ruleKeywords = parseKeywords(rule.keyword).joinToString(", ")
         val intent = Intent(context, ScheduleReminderReceiver::class.java).apply {
             putExtra("APP_NAME", rule.targetPackage.ifEmpty { "Any App" })
             putExtra("RULE_ID", rule.id)
             putExtra("RULE_NAME", rule.ruleName)
             putExtra("IS_START", isStart)
             putExtra("VIBRATION_ONLY", rule.vibrationOnly)
+            putExtra("BOUNDARY_MINUTE", boundaryMinute)
+            if (endMinute != null) putExtra("END_MINUTE", endMinute)
+            putExtra("RULE_KEYWORDS", ruleKeywords)
         }
         val requestCode = (rule.id.hashCode() * 31) + (if (isStart) 1 else 2)
         val pendingIntent = PendingIntent.getBroadcast(

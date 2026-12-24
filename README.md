@@ -1,108 +1,68 @@
-# 🔔 NotiVib (Notification Alarm Interceptor)
+<p align="center"><img src="download/icon.svg" width="128" alt="NotiVib icon: Vib peeking under the word notivib"></p>
 
-NotiVib is an advanced, system-level Android application designed to intercept incoming device notifications in real-time and trigger aggressive, fully-customizable alarms based on user-defined keyword and application rules.
+# NotiVib
 
-Built with **Jetpack Compose**, **Clean Architecture**, and **Dagger Hilt**, NotiVib operates 24/7 in the background. It solves the problem of missing critical messages by overriding standard notification behavior, forcing the device to ring and vibrate continuously until manually acknowledged.
+An Android app that reads incoming notifications and rings an alarm when one matches your rules, so an important message is not lost among the rest.
 
----
-
-## 🚀 Key Features
-
-* **Global Notification Interception**: Leverages Android's `NotificationListenerService` to passively read all incoming push notifications.
-* **Granular Rule Engine**: 
-  * **App Targeting**: Filter by specific installed apps. Friendly names (e.g., *Messenger*) and exact icons are instantly rendered in the UI instead of raw package names.
-  * **Keyword Matching**: Provide multiple comma-separated keywords to scan the notification content (e.g., *URGENT, Boss, Emergency*).
-  * **Time Windows & Day Scheduling**: Restrict rules to active hours (e.g., 08:00 to 20:00) and explicitly select active days of the week (e.g., M, W, F).
-  * **Active Toggles**: Master pause/resume toggles on individual rules to temporarily disable them without deleting.
-* **Aggressive Alarms**: 
-  * **Full Alarm Mode**: Triggers a persistent Android 14+ Foreground Service (`ActiveAlarmService`) that blasts the device's alarm ringtone at maximum volume with continuous vibration.
-  * **Vibration-Only Mode**: For silent, haptic-only alerts that still refuse to stop until acknowledged.
-* **Singleton Alarm State**: Mathematically prevents overlapping audio/vibration loops if multiple chat messages arrive within the exact same millisecond.
-* **Persistent Auditing & Logging**: 
-  * **Interception Logs**: A persistent, expandable history of all trapped notifications, highlighting exactly which rule triggered the alarm.
-  * **System Lifecycle Logs**: Tracks exactly when the Android OS creates, binds, or destroys the background interceptor process.
-* **Master Kill Switch**: A dedicated UI toggle that forcefully revokes the app's internal component state, guaranteeing 0% battery drain when you want the app completely dead.
-* **Crash-Proof Onboarding**: An `AppNavigation` sandbox ensures the core app engine never boots up until both `POST_NOTIFICATIONS` and `NotificationListenerService` access are explicitly granted by the user.
+Built with Kotlin, Jetpack Compose, Clean Architecture + MVVM and Hilt. Android 8.0 or newer.
 
 ---
 
-## 🏗️ Architecture & Tech Stack
+## Features
 
-NotiVib strictly follows **Clean Architecture** combined with the **MVVM (Model-View-ViewModel)** design pattern. It heavily relies on unidirectional data flow (UDF) via Kotlin `StateFlow`.
+**Rules**
+* Target one app or any app, with trigger keywords, ignored keywords and an optional whole-word match.
+* Active days, one time window or a different window per day, including overnight windows.
+* Per rule: ring the alarm, vibration only, stop after 10 minutes (off by default), keep a protected copy, mute notifications outside the schedule, and ring when the schedule starts or ends.
+* Copy a rule, paste it as a new one, and back up or restore all rules.
 
-* **UI Layer**: Jetpack Compose, Material 3, dynamic infinite transition animations.
-* **Dependency Injection**: Dagger Hilt (`@AndroidEntryPoint`, `@HiltViewModel`).
-* **Asynchrony**: Kotlin Coroutines & Flow (`Dispatchers.IO` for heavy lifting).
-* **Local Storage**: Jetpack DataStore (Preferences) paired with JSON serialization for crash-proof data persistence.
-* **System APIs**: `NotificationListenerService`, `Foreground Service`, `PackageManager` (for component toggling and Intent Category Launcher mapping), `Vibrator`, `RingtoneManager`.
+**Alarm**
+* Full-screen alarm that rings until you acknowledge it, in one of two looks: **Buddy** or **Big face**, both starring the mascot Vib.
+* Schedule reminders come back as a follow-up that unlocks after a short drag puzzle: finish the picture, drag answers onto sums, put numbers in order, slide the jigsaw piece, or a 3-disc Tower of Hanoi.
+* The alarm notification does not drop a banner over the alarm screen.
 
-### 📂 Folder Structure
+**Keeping track**
+* Protected messages stay in one notification and an in-app inbox until you acknowledge them.
+* Notification history for the apps you choose, and engine diagnostics.
+* A master engine switch, and a warning when Android disconnects the notification listener.
+
+---
+
+## How it works
+
+1. `InterceptorService` (a `NotificationListenerService`) receives each notification and works out what is new in it.
+2. `EvaluateNotificationUseCase` checks it against the active rules: app, schedule, keywords and ignored keywords.
+3. A match starts `ActiveAlarmService`, which plays the alarm sound and vibration and opens `AlarmActivity`. A protect rule also stores the message.
+4. The alarm ends when you acknowledge it, or after 10 minutes if the rule says so, which leaves a "Missed alarm" notification.
+
+Nothing runs after a reboot until the phone has been unlocked once.
+
+---
+
+## Project layout
 
 ```text
-com.example.notivib
-│
-├── NotiVibApp.kt                      # Main Application class (Hilt setup)
-├── MainActivity.kt                    # Single Activity entry point
-│
-├── 📁 data                            # Data Layer (Network & Local Storage)
-│   ├── 📁 local                       # DataStore schemas (RulesDataStore)
-│   └── 📁 repository                  # Repository Implementations
-│
-├── 📁 di                              # Dependency Injection
-│   └── AppModule.kt                   # Hilt Providers for Repositories & DataStores
-│
-├── 📁 domain                          # Domain Layer (Business Logic)
-│   ├── 📁 model                       # Core entities (AlarmRule, NotificationLog)
-│   ├── 📁 repository                  # Interfaces for data access
-│   └── 📁 usecase                     # Modular logic blocks:
-│       ├── EvaluateNotificationUseCase.kt # The "Brain" scanning strings & timestamps
-│       ├── GetRulesUseCase.kt
-│       ├── SaveRuleUseCase.kt
-│       └── DeleteRuleUseCase.kt
-│
-├── 📁 framework                       # Android OS Interfaces
-│   └── 📁 service
-│       ├── InterceptorService.kt      # Passive NotificationListenerService
-│       └── ActiveAlarmService.kt      # Foreground Service controlling audio/vibration
-│
-└── 📁 presentation                    # UI Layer
-    ├── 📁 navigation                  
-    │   └── AppNavigation.kt           # Crash-proof permission sandbox
-    ├── 📁 rules_list                  
-    │   ├── RulesListScreen.kt         # Main Compose Dashboard & Radar
-    │   └── RulesListViewModel.kt      # StateHolder bridging UseCases to UI
-    └── 📁 theme                       # Typography, Colors, Material 3 definitions
+app/src/main/java/com/example/notivib/
+├── domain/        model, repository interfaces, use cases, schedule and reminder managers
+├── data/          DataStore persistence
+├── framework/     services, broadcast receivers, platform helpers
+├── presentation/  rules list and editor, alarm and puzzles, settings, mascot, theme
+├── di/            Hilt module
+├── MainActivity.kt
+└── NotiVibApp.kt
 ```
 
----
-
-## 🧠 How the Engine Works
-
-1. **The Listener**: `InterceptorService.kt` binds directly to the Android OS. Every time a push notification hits your phone, `onNotificationPosted` fires.
-2. **The Evaluator**: The notification's package name, title, and body text are routed to `EvaluateNotificationUseCase`. It checks the current system time against your saved Time Windows, formats the installed app names, and does a case-insensitive scan for your comma-separated keywords.
-3. **The Trigger**: If a rule matches, the Interceptor fires a strict Intent to start `ActiveAlarmService`.
-4. **The Alarm**: `ActiveAlarmService` creates a high-priority Android Notification Channel. It promotes itself to a Foreground Service (bypassing Android Doze restrictions), loops the default system alarm `Ringtone`, and executes a continuous vibration `longArrayOf`.
-5. **The Acknowledgment**: The user clicks the "STOP" action on the Foreground Notification, which calls `stopSelf()`, killing the audio and vibration loops.
+More detail: [Technical Specification](Technical_Specification.md) and [UI/UX Design System](UI_UX_Design_System.md).
 
 ---
 
-## 🎨 UI / UX Aesthetics
+## Permissions
 
-NotiVib breaks away from boring utility apps. 
-* **Dynamic Radar**: The main dashboard features an infinitely pulsing `InfiniteRepeatableSpec` animation representing the app's active listening state. 
-* **Stateful Colors**: The interface reacts to the underlying OS state. If the Master Kill Switch is disabled, the app bleeds red warning colors to indicate it is dormant. Green cards indicate active intercepts.
-* **Dialog Architecture**: Data-heavy views (System Logs, Installed App Pickers, Rule Editing) are elegantly contained within Material 3 `AlertDialog` overlays to keep the main dashboard pristine.
-
----
-
-## 🔒 Permissions Required
-
-To function, NotiVib requires highly elevated system privileges:
-1. `android.permission.POST_NOTIFICATIONS`: Required on Android 13+ to display the Foreground Service alarm toggle.
-2. `android.permission.VIBRATE`: Required to access the device's haptic engine.
-3. `android.permission.FOREGROUND_SERVICE`: Required to keep the alarm process alive while the screen is locked.
-4. `android.permission.QUERY_ALL_PACKAGES`: Required to query the `PackageManager` for a highly sanitized list of user-facing launcher apps.
-5. **Notification Access**: An explicit OS-level settings toggle allowing the app to read incoming data packets from other applications.
+* **Notification access**: read notifications from other apps.
+* **Post notifications** (Android 13+): show the alarm and status notifications.
+* **Foreground service**, **vibrate**, **exact alarms**, **run at boot**: ring on time and survive restarts.
+* **Display over other apps** and **full-screen notifications**: take over the screen when an alarm rings.
+* **Ignore battery optimisation**: stop Android putting the engine to sleep.
 
 ---
 
@@ -134,7 +94,7 @@ To successfully install the app, follow these steps to temporarily disable Play 
 3. Tap the **Settings (gear icon)** in the top right corner.
 4. Toggle off **Scan apps with Play Protect** (and tap **Turn off** to confirm).
 5. Install the NotiVib APK. 
-6. Once installed, grant all requested system permissions (Notification Access, Overlay, etc.) when prompted by the app's onboarding screen.
+6. Once installed, grant the permissions the onboarding screen asks for; Settings shows cards for any that are still missing (overlay, full-screen alarms, battery).
 
 *(Images demonstrating the bypass process)*
 
@@ -152,15 +112,19 @@ To successfully install the app, follow these steps to temporarily disable Play 
 
 ---
 
-## ⚙️ Engine Active Toggle
+## Engine switch
 
-The app features a master **Engine Active** switch on the main dashboard.
+The engine switch pauses or resumes all interception without changing your rules. When it is off, incoming notifications pass through untouched and schedule reminders stay silent.
 
-![Engine Active Toggle](download/4.jpg)
+## License
 
-**What it does:**
-* **Engine Active (ON)**: The `NotificationListenerService` is actively scanning every incoming notification against your rules. If a match is found, alarms will trigger.
-* **Engine Suspended (OFF)**: The engine completely pauses. The app will ignore all incoming notifications, bypassing your rules entirely, acting as a global "Do Not Disturb" mode for the app without having to turn off individual rules.
+**NotiVib is not open source.** © 2026 Jhon Ryan Ledon and John Kyle Villarazo. All rights reserved.
 
----
-*Developed with modern Android Engineering Standards.*
+The source code is published so you can see how the app works. You may read it, and you may install and use the app for your own personal use. Without our written permission, you may not:
+
+- sell the app or any part of it;
+- distribute, re-upload or share the APK or the source code;
+- publish a modified or renamed version, including on an app store;
+- reuse our name, icon, mascot (Vib) or artwork.
+
+Third-party libraries and fonts keep their own licenses. To ask for permission, open an issue on this repository.

@@ -55,26 +55,27 @@ object AlarmFallbackNotifier {
         )
 
     /** Rings via a notification instead of the service. Acknowledging goes through the service's stop action. */
-    fun postAlarm(context: Context, entry: AlarmEntry, vibrationOnly: Boolean) {
+    fun postAlarm(context: Context, entry: AlarmEntry, vibrationOnly: Boolean, autoStop: Boolean) {
         try {
             val manager = context.getSystemService(NotificationManager::class.java) ?: return
-            AlarmState.begin(entry, vibrationOnly, System.currentTimeMillis())
+            AlarmState.begin(entry, vibrationOnly, System.currentTimeMillis(), autoStop)
             ensureChannels(manager)
             val screen = alarmScreenPendingIntent(context)
             val notification = NotificationCompat.Builder(context, if (vibrationOnly) VIBRATE_CHANNEL_ID else SOUND_CHANNEL_ID)
-                .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-                .setContentTitle(alarmTitle(entry.mode))
-                .setContentText(alarmText(entry, 0))
+                .setSmallIcon(com.example.notivib.R.drawable.ic_stat_vib)
+                .setLargeIcon(com.example.notivib.presentation.components.vib.VibNotificationBitmap.render(context, com.example.notivib.presentation.components.vib.VibMood.ALERT))
+                .setContentTitle(shadeAlarmTitle(entry))
+                .setContentText(shadeAlarmText(entry, 0))
                 .setPriority(NotificationCompat.PRIORITY_MAX)
                 .setCategory(NotificationCompat.CATEGORY_ALARM)
                 .setContentIntent(screen)
                 .setFullScreenIntent(screen, true)
-                .setTimeoutAfter(ALARM_AUTO_STOP_MILLIS)
+                .apply { if (autoStop) setTimeoutAfter(ALARM_AUTO_STOP_MILLIS) }
                 .setDeleteIntent(expirePendingIntent(context))
                 .apply {
                     // Follow-ups are acknowledged through the captcha on the alarm screen only.
                     if (isFollowUpMode(entry.mode)) {
-                        addAction(android.R.drawable.ic_menu_view, "Open", screen)
+                        addAction(android.R.drawable.ic_menu_view, "OPEN", screen)
                     } else {
                         addAction(android.R.drawable.ic_menu_close_clear_cancel, "ACKNOWLEDGE", stopPendingIntent(context, entry))
                     }
@@ -82,7 +83,9 @@ object AlarmFallbackNotifier {
                 .build()
                 .also { if (!vibrationOnly) it.flags = it.flags or Notification.FLAG_INSISTENT }
             manager.notify(FALLBACK_NOTIFICATION_ID, notification)
-            scheduleExpiry(context)
+            // A timer left by an earlier alarm must not end one that has to be acknowledged.
+            if (autoStop) scheduleExpiry(context)
+            else context.getSystemService(AlarmManager::class.java)?.cancel(expirePendingIntent(context))
         } catch (e: Exception) {
             ReminderDiagnostics.log(context, "[Alarm] Fallback notification failed: ${e.message}")
         }
@@ -116,9 +119,10 @@ object AlarmFallbackNotifier {
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
             )
             val notification = NotificationCompat.Builder(context, MISSED_CHANNEL_ID)
-                .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+                .setSmallIcon(com.example.notivib.R.drawable.ic_stat_vib)
+                .setLargeIcon(com.example.notivib.presentation.components.vib.VibNotificationBitmap.render(context, com.example.notivib.presentation.components.vib.VibMood.ALERT))
                 .setContentTitle("Missed alarm")
-                .setContentText(alarmText(entry, moreCount))
+                .setContentText(missedAlarmText(entry, moreCount))
                 .setCategory(NotificationCompat.CATEGORY_STATUS)
                 .setContentIntent(open)
                 .setAutoCancel(true)

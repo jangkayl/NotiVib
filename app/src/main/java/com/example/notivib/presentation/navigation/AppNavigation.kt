@@ -1,5 +1,8 @@
 package com.example.notivib.presentation.navigation
 
+import com.example.notivib.presentation.components.Explanations
+import com.example.notivib.presentation.components.Explanation
+import com.example.notivib.presentation.components.ExplainFirstDialog
 import android.Manifest
 import android.content.ComponentName
 import android.content.Context
@@ -45,11 +48,11 @@ import com.example.notivib.presentation.rules_list.EditorTarget
 import com.example.notivib.presentation.rules_list.NotificationLogScreen
 import com.example.notivib.presentation.rules_list.RulesListScreen
 import com.example.notivib.presentation.rules_list.shouldOpenNotificationSettings
-import com.example.notivib.presentation.theme.SourceSerif4
-import com.example.notivib.presentation.theme.icons.campaign
-import com.example.notivib.presentation.theme.icons.energy_savings_leaf
-import com.example.notivib.presentation.theme.icons.mobile_sound
-import com.example.notivib.presentation.theme.icons.face
+import com.example.notivib.presentation.components.vib.VibMascot
+import com.example.notivib.presentation.components.vib.VibMood
+import com.example.notivib.presentation.theme.Bricolage
+import com.example.notivib.presentation.theme.VibInkDark
+import com.example.notivib.presentation.theme.VibLime
 import com.example.notivib.presentation.theme.icons.arrow_forward_ios
 
 import com.example.notivib.MainActivity
@@ -141,12 +144,27 @@ fun AppNavigation(
                     editorTargetJson = EditorTarget(rule, isNew).toJson()
                     currentDestination = Destination.EditRule
                 },
-                onNavigateToProtectedNotices = { currentDestination = Destination.ProtectedNotices }
+                onNavigateToProtectedNotices = { currentDestination = Destination.ProtectedNotices },
+                currentDestination = currentDestination,
+                onSelectDestination = { currentDestination = it }
             )
-            Destination.Logs -> NotificationLogScreen(onNavigateBack = { currentDestination = Destination.RulesList })
+            Destination.Logs -> NotificationLogScreen(
+                onNavigateBack = { currentDestination = Destination.RulesList },
+                currentDestination = currentDestination,
+                onSelectDestination = { currentDestination = it },
+                onAddRuleClick = {
+                    editorTargetJson = EditorTarget(null, isNew = true).toJson()
+                    currentDestination = Destination.EditRule
+                }
+            )
             Destination.Settings -> com.example.notivib.presentation.settings.SettingsScreen(
                 onNavigateBack = { currentDestination = Destination.RulesList },
-                onNavigateToLogs = { currentDestination = Destination.Logs }
+                currentDestination = currentDestination,
+                onSelectDestination = { currentDestination = it },
+                onAddRuleClick = {
+                    editorTargetJson = EditorTarget(null, isNew = true).toJson()
+                    currentDestination = Destination.EditRule
+                }
             )
             Destination.EditRule -> com.example.notivib.presentation.rules_list.EditRuleScreen(
                 rule = editorTarget?.rule,
@@ -277,110 +295,93 @@ fun PermissionsScreen(
             else -> 10.dp
         }
 
+        var explanation by remember { mutableStateOf<Explanation?>(null) }
+        ExplainFirstDialog(explanation) { explanation = null }
+
         Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding)
                     .verticalScroll(scrollState)
-                    .padding(horizontal = screenPadding, vertical = screenPadding / 2),
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Spacer(Modifier.height(sectionSpacing / 2))
-                
-                // NotiVib Logo with Dynamic Soft Rounded Corners
-                Image(
-                    painter = painterResource(id = com.example.notivib.R.drawable.notivib_new_logo),
-                    contentDescription = "NotiVib Logo",
-                    modifier = Modifier
-                        .size(logoSize)
-                        .clip(RoundedCornerShape(logoSize * 0.25f))
+                VibMascot(
+                    mood = VibMood.HAPPY,
+                    modifier = Modifier.size(if (isUltraCompact) 80.dp else if (isCompact) 92.dp else 104.dp)
                 )
-                
-                Spacer(Modifier.height(sectionSpacing))
-                Text(
-                    "Welcome to NotiVib",
-                    fontFamily = SourceSerif4,
-                    style = if (isCompact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-                Spacer(Modifier.height(if (isCompact) 6.dp else 10.dp))
-                Text(
-                    "To provide powerful notification interception, NotiVib needs access to the following core systems.", 
-                    textAlign = TextAlign.Center,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = subtitleFontSize,
-                    lineHeight = subtitleLineHeight,
-                    fontWeight = FontWeight.Medium
-                )
-                Spacer(Modifier.height(sectionSpacing))
 
-                // Friendly & Professional Privacy Assurance Card (Dynamic typography & spacing)
+                Spacer(Modifier.height(if (isCompact) 12.dp else 18.dp))
+                Text(
+                    "Meet Vib. He needs\nthree things.",
+                    fontFamily = Bricolage,
+                    fontSize = if (isCompact) 26.sp else 30.sp,
+                    lineHeight = if (isCompact) 29.sp else 33.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(Modifier.height(if (isCompact) 16.dp else 22.dp))
+
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f))
-                ) {
-                    Column(modifier = Modifier.padding(cardInnerPadding)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                face,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(privacyHeaderIconSize)
-                            )
-                            Spacer(Modifier.width(10.dp))
-                            Text(
-                                "Your Privacy Comes First",
-                                fontFamily = SourceSerif4,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = privacyHeaderFontSize,
-                                color = MaterialTheme.colorScheme.primary
-                            )
+                    shape = RoundedCornerShape(22.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (com.example.notivib.presentation.theme.LocalIsDarkTheme.current) {
+                            MaterialTheme.colorScheme.surface
+                        } else {
+                            VibInkDark
                         }
-                        Spacer(Modifier.height(privacyInnerSpacing))
+                    )
+                ) {
+                    Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp)) {
                         Text(
-                            "• 100% Private: We never collect, track, or share your notifications or messages.\n" +
-                            "• Works Offline: NotiVib has no internet access, so your data stays on your phone.\n" +
-                            "• Stored On-Device: Your rules, notification logs, and preferences stay private on your device.",
+                            "Your privacy comes first",
+                            fontFamily = Bricolage,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = privacyHeaderFontSize,
+                            color = VibLime
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            "100% private. Works offline, no internet access. Rules, logs and preferences stay on your device.",
                             fontSize = privacyBulletFontSize,
                             lineHeight = privacyBulletLineHeight,
-                            fontWeight = FontWeight.Bold,
-                            color = androidx.compose.ui.graphics.Color.White
+                            fontWeight = FontWeight.Medium,
+                            color = androidx.compose.ui.graphics.Color(0xFFD6CFC5)
                         )
                     }
                 }
 
-                Spacer(Modifier.height(sectionSpacing))
+                Spacer(Modifier.height(14.dp))
 
                 // 1. System Notifications Card
                 if (!hasPostNotificationPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     PermissionCard(
-                        title = "Allow NotiVib to Send Notifications",
-                        description = "Required to display active background monitoring status and trigger loud ringtone or vibration alerts when rules match.",
-                        icon = campaign,
+                        stepNumber = "1",
+                        title = "Send notifications",
+                        description = "Shows monitoring status and rings your alarms.",
                         cardPadding = cardInnerPadding,
                         onClick = { permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }
                     )
-                    Spacer(Modifier.height(cardSpacing))
+                    Spacer(Modifier.height(14.dp))
                 }
 
                 // 2. Allow Background Activity Card
                 if (!localIsIgnoringBatteryOptimizations) {
                     PermissionCard(
-                        title = "Allow Background Activity",
-                        description = "Recommended: Keeps NotiVib running reliably without being closed by your phone's battery saver. NotiVib uses virtually zero background power.",
-                        icon = energy_savings_leaf,
+                        stepNumber = "2",
+                        title = "Background activity",
+                        description = "Recommended. Stops the battery saver closing NotiVib.",
                         cardPadding = cardInnerPadding,
-                        secondaryText = "Already Enabled / Skip",
+                        secondaryText = "Already enabled / Skip",
                         onSecondaryClick = {
                             EngineState.setBatteryOptimizationDismissed(context, true)
                             localIsIgnoringBatteryOptimizations = true
                         },
-                        onClick = {
+                        onClick = { explanation = Explanations.unrestrictedBattery {
                             try {
                                 context.startActivity(BatteryOptimizationHelper.getIgnoreBatteryOptimizationIntent(context))
                             } catch (e: Exception) {
@@ -388,23 +389,23 @@ fun PermissionsScreen(
                                     context.startActivity(BatteryOptimizationHelper.getAppInfoIntent(context))
                                 } catch (e2: Exception) {}
                             }
-                        }
+                        } }
                     )
-                    Spacer(Modifier.height(cardSpacing))
+                    Spacer(Modifier.height(14.dp))
                 }
 
                 // 3. Notification Interception Card
                 if (!hasNotificationAccess) {
                     PermissionCard(
-                        title = "Notification Interception",
-                        description = "Required to read incoming notifications from your target apps in real-time so your customized alarm rules can evaluate instantly.",
-                        icon = mobile_sound,
+                        stepNumber = "3",
+                        title = "Notification interception",
+                        description = "Reads notifications from your apps so rules can run.",
                         cardPadding = cardInnerPadding,
-                        onClick = {
+                        onClick = { explanation = Explanations.notificationAccess {
                             try {
                                 context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
                             } catch (e: Exception) {}
-                        }
+                        } }
                     )
                 }
                 Spacer(Modifier.height(sectionSpacing / 2))
@@ -415,33 +416,73 @@ fun PermissionsScreen(
 
 @Composable
 fun PermissionCard(
+    stepNumber: String,
     title: String,
     description: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    cardPadding: Dp = 20.dp,
+    cardPadding: Dp = 18.dp,
     secondaryText: String? = null,
     onSecondaryClick: (() -> Unit)? = null,
     onClick: () -> Unit
 ) {
+    val isDark = com.example.notivib.presentation.theme.LocalIsDarkTheme.current
+    val badgeBg = if (isDark) androidx.compose.ui.graphics.Color(0xFFF5F0E8) else VibInkDark
+    val badgeFg = if (isDark) VibInkDark else VibLime
+    val secondaryColor = if (isDark) VibLime else VibInkDark
+
     Card(
-        modifier = Modifier.fillMaxWidth().clickable { onClick() },
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(22.dp))
+            .clickable { onClick() },
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        shape = RoundedCornerShape(22.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f))
+        shape = RoundedCornerShape(22.dp)
     ) {
-        Column(modifier = Modifier.padding(cardPadding)) {
+        Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(modifier = Modifier.size(44.dp).background(MaterialTheme.colorScheme.surfaceVariant, CircleShape), contentAlignment = Alignment.Center) {
-                    Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .background(badgeBg, RoundedCornerShape(11.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = stepNumber,
+                        fontFamily = Bricolage,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp,
+                        color = badgeFg
+                    )
                 }
-                Spacer(Modifier.width(16.dp))
+                Spacer(Modifier.width(14.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(title, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium)
-                    Spacer(Modifier.height(4.dp))
-                    Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        title,
+                        fontFamily = Bricolage,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp,
+                        lineHeight = 20.sp,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        description,
+                        fontSize = 13.sp,
+                        lineHeight = 17.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
-                Spacer(Modifier.width(10.dp))
-                Icon(arrow_forward_ios, contentDescription = "Grant", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+            }
+            Spacer(Modifier.height(8.dp))
+            Button(
+                onClick = onClick,
+                modifier = Modifier.fillMaxWidth().height(38.dp),
+                shape = RoundedCornerShape(99.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (isDark) VibLime else VibInkDark,
+                    contentColor = if (isDark) VibInkDark else VibLime
+                )
+            ) {
+                Text("Activate", fontFamily = Bricolage, fontWeight = FontWeight.Bold, fontSize = 14.sp)
             }
             if (secondaryText != null && onSecondaryClick != null) {
                 Spacer(Modifier.height(8.dp))
@@ -449,17 +490,16 @@ fun PermissionCard(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End
                 ) {
-                    TextButton(
-                        onClick = onSecondaryClick,
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
-                    ) {
-                        Text(
-                            secondaryText,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.9f)
-                        )
-                    }
+                    Text(
+                        text = secondaryText,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = secondaryColor,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(onClick = onSecondaryClick)
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
                 }
             }
         }

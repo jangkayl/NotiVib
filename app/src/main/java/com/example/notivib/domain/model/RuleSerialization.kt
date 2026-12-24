@@ -39,6 +39,7 @@ object RuleSerialization {
         obj.put("ringAlarm", rule.ringAlarm)
         obj.put("protectNotification", rule.protectNotification)
         obj.put("matchWholeWord", rule.matchWholeWord)
+        obj.put("autoStop", rule.autoStop)
         obj.put("activeDays", JSONArray(rule.activeDays))
         obj.put("hasCustomTimeWindows", rule.hasCustomTimeWindows)
         val customWindowsObj = JSONObject()
@@ -84,6 +85,7 @@ object RuleSerialization {
             ringAlarm = obj.optBoolean("ringAlarm", true),
             protectNotification = obj.optBoolean("protectNotification", false),
             matchWholeWord = obj.optBoolean("matchWholeWord", false),
+            autoStop = obj.optBoolean("autoStop", false),
             hasCustomTimeWindows = obj.optBoolean("hasCustomTimeWindows", false),
             customTimeWindows = obj.optJSONObject("customTimeWindows")?.let { customWindowsObj ->
                 val map = mutableMapOf<Int, TimeWindow>()

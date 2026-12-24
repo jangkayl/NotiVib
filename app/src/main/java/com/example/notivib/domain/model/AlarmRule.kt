@@ -21,7 +21,9 @@ data class AlarmRule(
     val ignoredKeywords: String = "",
     val ringAlarm: Boolean = true,
     val protectNotification: Boolean = false,
-    val matchWholeWord: Boolean = false
+    val matchWholeWord: Boolean = false,
+    /** Give up after 10 minutes unanswered. Off: rings until acknowledged. */
+    val autoStop: Boolean = false
 )
 
 fun parseKeywords(raw: String): List<String> {

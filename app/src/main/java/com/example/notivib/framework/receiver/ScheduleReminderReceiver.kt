@@ -3,6 +3,7 @@ package com.example.notivib.framework.receiver
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import com.example.notivib.framework.service.ActiveAlarmService
 import com.example.notivib.domain.manager.ScheduleReminderManager
 import com.example.notivib.domain.manager.shouldRing
@@ -32,7 +33,7 @@ class ScheduleReminderReceiver : BroadcastReceiver() {
     }
 
     override fun onReceive(context: Context, intent: Intent) {
-        val appName = intent.getStringExtra("APP_NAME") ?: "An App"
+        val appName = displayAppName(context, intent.getStringExtra("APP_NAME"))
         val ruleId = intent.getStringExtra("RULE_ID")
         val ruleName = intent.getStringExtra("RULE_NAME") ?: ""
         val isStart = intent.getBooleanExtra("IS_START", true)
@@ -64,7 +65,11 @@ class ScheduleReminderReceiver : BroadcastReceiver() {
 
                 if (shouldRing(rule, engineOn, lookupFailed = rules == null)) {
                     val vibrationOnly = rule?.vibrationOnly ?: intent.getBooleanExtra("VIBRATION_ONLY", false)
-                    ring(context, ruleId, vibrationOnly, appName, ruleName, mode, isFollowUp, label)
+                    val autoStop = rule?.autoStop ?: false
+                    val boundaryMinute = if (intent.hasExtra("BOUNDARY_MINUTE")) intent.getIntExtra("BOUNDARY_MINUTE", -1).takeIf { it >= 0 } else null
+                    val endMinute = if (intent.hasExtra("END_MINUTE")) intent.getIntExtra("END_MINUTE", -1).takeIf { it >= 0 } else null
+                    val ruleKeywords = intent.getStringExtra("RULE_KEYWORDS") ?: ""
+                    ring(context, ruleId, vibrationOnly, autoStop, appName, ruleName, mode, isFollowUp, label, boundaryMinute, endMinute, ruleKeywords)
                 } else {
                     ReminderDiagnostics.log(
                         context,
@@ -97,15 +102,31 @@ class ScheduleReminderReceiver : BroadcastReceiver() {
         }
     }
 
+    /** Reminders are armed with the rule's package name; notifications must show the app's name. */
+    private fun displayAppName(context: Context, target: String?): String = when (target) {
+        null, "" -> "your apps"
+        "ANY", "Any App" -> "any app"
+        else -> try {
+            val pm = context.packageManager
+            pm.getApplicationLabel(pm.getApplicationInfo(target, 0)).toString()
+        } catch (e: PackageManager.NameNotFoundException) {
+            target
+        }
+    }
+
     private fun ring(
         context: Context,
         ruleId: String?,
         vibrationOnly: Boolean,
+        autoStop: Boolean,
         appName: String,
         ruleName: String,
         mode: Int,
         isFollowUp: Boolean,
-        label: String
+        label: String,
+        boundaryMinute: Int?,
+        endMinute: Int?,
+        ruleKeywords: String
     ) {
         val serviceIntent = Intent(context, ActiveAlarmService::class.java).apply {
             action = ActiveAlarmService.ACTION_START
@@ -114,7 +135,11 @@ class ScheduleReminderReceiver : BroadcastReceiver() {
             putExtra("RULE_ID", ruleId)
             putExtra("RULE_NAME", ruleName)
             putExtra("VIBRATION_ONLY", vibrationOnly)
+            putExtra("AUTO_STOP", autoStop)
             putExtra(ActiveAlarmService.EXTRA_ALARM_MODE, mode)
+            if (boundaryMinute != null) putExtra("BOUNDARY_MINUTE", boundaryMinute)
+            if (endMinute != null) putExtra("END_MINUTE", endMinute)
+            if (ruleKeywords.isNotEmpty()) putExtra("RULE_KEYWORDS", ruleKeywords)
         }
         try {
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
@@ -127,7 +152,21 @@ class ScheduleReminderReceiver : BroadcastReceiver() {
         } catch (e: Exception) {
             // Android 12+ can refuse the service start; the reminder must still reach the user.
             ReminderDiagnostics.log(context, "[Reminder] FAILED $label \"$ruleName\": ${e.message} — using fallback notification")
-            AlarmFallbackNotifier.postAlarm(context, AlarmEntry(appName, "Schedule", ruleName, ruleId, mode), vibrationOnly)
+            AlarmFallbackNotifier.postAlarm(
+                context,
+                AlarmEntry(
+                    appName = appName,
+                    keyword = "Schedule",
+                    ruleName = ruleName,
+                    ruleId = ruleId,
+                    mode = mode,
+                    boundaryMinute = boundaryMinute,
+                    endMinute = endMinute,
+                    ruleKeywords = ruleKeywords
+                ),
+                vibrationOnly,
+                autoStop
+            )
         }
     }
 }

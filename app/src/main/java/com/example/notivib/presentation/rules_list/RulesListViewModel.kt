@@ -100,7 +100,8 @@ class RulesListViewModel @Inject constructor(
         ignoredKeywords: String = "",
         ringAlarm: Boolean = true,
         protectNotification: Boolean = false,
-        matchWholeWord: Boolean = false
+        matchWholeWord: Boolean = false,
+        autoStop: Boolean = false
     ) {
         val ruleId = id ?: java.util.UUID.randomUUID().toString()
         val triggerList = com.example.notivib.domain.model.parseKeywords(keyword)
@@ -134,7 +135,8 @@ class RulesListViewModel @Inject constructor(
                     ignoredKeywords = deduplicatedIgnored,
                     ringAlarm = ringAlarm,
                     protectNotification = protectNotification,
-                    matchWholeWord = matchWholeWord
+                    matchWholeWord = matchWholeWord,
+                    autoStop = autoStop
                 )
             )
             triggerEvaluation()

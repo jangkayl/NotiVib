@@ -1,0 +1,174 @@
+package com.example.notivib.presentation.components.vib
+
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.vector.PathParser
+
+internal fun parseSvgPath(data: String): Path = PathParser().parsePathString(data).toPath()
+
+internal object VibPathData {
+    // --- CALM (240x240) ---
+    const val CALM_SHADOW = "M120 230C164.183 230 200 226.418 200 222C200 217.582 164.183 214 120 214C75.8172 214 40 217.582 40 222C40 226.418 75.8172 230 120 230Z"
+    const val CALM_LEFT_FOOT = "M89 188H83C74.7157 188 68 194.716 68 203V205C68 213.284 74.7157 220 83 220H89C97.2843 220 104 213.284 104 205V203C104 194.716 97.2843 188 89 188Z"
+    const val CALM_RIGHT_FOOT = "M157 188H151C142.716 188 136 194.716 136 203V205C136 213.284 142.716 220 151 220H157C165.284 220 172 213.284 172 205V203C172 194.716 165.284 188 157 188Z"
+    const val CALM_TUFT = "M108 74L134 26L133 54L158 46L134 76L108 74Z"
+    const val CALM_BODY = "M120 70C178 70 206 104 206 144C206 188 180 204 120 204C60 204 34 188 34 144C34 104 62 70 120 70Z"
+    const val CALM_LEFT_EYE_WHITE = "M90 156C105.464 156 118 143.464 118 128C118 112.536 105.464 100 90 100C74.536 100 62 112.536 62 128C62 143.464 74.536 156 90 156Z"
+    const val CALM_LEFT_PUPIL = "M93 150C103.493 150 112 141.493 112 131C112 120.507 103.493 112 93 112C82.5066 112 74 120.507 74 131C74 141.493 82.5066 150 93 150Z"
+    const val CALM_LEFT_GLINT = "M86.54 130.24C90.1078 130.24 93 127.348 93 123.78C93 120.212 90.1078 117.32 86.54 117.32C82.9722 117.32 80.08 120.212 80.08 123.78C80.08 127.348 82.9722 130.24 86.54 130.24Z"
+    const val CALM_RIGHT_EYE_WHITE = "M152 156C167.464 156 180 143.464 180 128C180 112.536 167.464 100 152 100C136.536 100 124 112.536 124 128C124 143.464 136.536 156 152 156Z"
+    const val CALM_RIGHT_PUPIL = "M155 150C165.493 150 174 141.493 174 131C174 120.507 165.493 112 155 112C144.507 112 136 120.507 136 131C136 141.493 144.507 150 155 150Z"
+    const val CALM_RIGHT_GLINT = "M148.54 130.24C152.108 130.24 155 127.348 155 123.78C155 120.212 152.108 117.32 148.54 117.32C144.972 117.32 142.08 120.212 142.08 123.78C142.08 127.348 144.972 130.24 148.54 130.24Z"
+    const val CALM_LEFT_BROW = "M70 92C79.3333 85.3333 89.3333 84 100 88"
+    const val CALM_RIGHT_BROW = "M142 88C152.667 84 162.667 85.3333 172 92"
+    const val CALM_MOUTH = "M110 170C117.333 176.667 124.667 176.667 132 170"
+
+    // --- ALERT (240x240) ---
+    const val ALERT_SHADOW = "M120 230C154.242 230 182 226.418 182 222C182 217.582 154.242 214 120 214C85.7583 214 58 217.582 58 222C58 226.418 85.7583 230 120 230Z"
+    const val ALERT_SHAKE_MARKS = "M28 76L16 96L30 112L16 132M212 76L224 96L210 112L224 132"
+    const val ALERT_TUFT = "M106 52L134 8L132 34L160 22L134 56L106 52Z"
+    const val ALERT_BODY = "M120 48C168 48 190 90 190 134C190 184 168 204 120 204C72 204 50 184 50 134C50 90 72 48 120 48Z"
+    const val ALERT_LEFT_EYE_WHITE = "M90 138C107.673 138 122 123.673 122 106C122 88.3269 107.673 74 90 74C72.3269 74 58 88.3269 58 106C58 123.673 72.3269 138 90 138Z"
+    const val ALERT_LEFT_PUPIL = "M92 122C99.732 122 106 115.732 106 108C106 100.268 99.732 94 92 94C84.268 94 78 100.268 78 108C78 115.732 84.268 122 92 122Z"
+    const val ALERT_LEFT_GLINT = "M87.24 107.44C89.8689 107.44 92 105.309 92 102.68C92 100.051 89.8689 97.92 87.24 97.92C84.6111 97.92 82.48 100.051 82.48 102.68C82.48 105.309 84.6111 107.44 87.24 107.44Z"
+    const val ALERT_RIGHT_EYE_WHITE = "M152 138C169.673 138 184 123.673 184 106C184 88.3269 169.673 74 152 74C134.327 74 120 88.3269 120 106C120 123.673 134.327 138 152 138Z"
+    const val ALERT_RIGHT_PUPIL = "M150 122C157.732 122 164 115.732 164 108C164 100.268 157.732 94 150 94C142.268 94 136 100.268 136 108C136 115.732 142.268 122 150 122Z"
+    const val ALERT_RIGHT_GLINT = "M145.24 107.44C147.869 107.44 150 105.309 150 102.68C150 100.051 147.869 97.92 145.24 97.92C142.611 97.92 140.48 100.051 140.48 102.68C140.48 105.309 142.611 107.44 145.24 107.44Z"
+    const val ALERT_LEFT_BROW = "M62 58L100 70"
+    const val ALERT_RIGHT_BROW = "M180 58L142 70"
+    const val ALERT_MOUTH = "M121 186C132.046 186 141 175.703 141 163C141 150.297 132.046 140 121 140C109.954 140 101 150.297 101 163C101 175.703 109.954 186 121 186Z"
+    const val ALERT_TONGUE = "M121 184C127.627 184 133 179.971 133 175C133 170.029 127.627 166 121 166C114.373 166 109 170.029 109 175C109 179.971 114.373 184 121 184Z"
+
+    // --- DOUBT (240x240) ---
+    const val DOUBT_TUFT = "M118 76L156 38L148 64L176 66L144 84L118 76Z"
+    const val DOUBT_BODY = "M126 72C184 76 208 112 204 150C200 192 172 204 118 204C60 204 34 188 36 148C38 108 70 68 126 72Z"
+    const val DOUBT_LEFT_EYE_WHITE = "M62 128H118C118 143 106 156 90 156C74 156 62 143 62 128Z"
+    const val DOUBT_LEFT_PUPIL = "M84 128H120C118 140 112 147 102 147C92 147 85 140 84 128Z"
+    const val DOUBT_RIGHT_EYE_WHITE = "M154 153C171.121 153 185 139.121 185 122C185 104.879 171.121 91 154 91C136.879 91 123 104.879 123 122C123 139.121 136.879 153 154 153Z"
+    const val DOUBT_RIGHT_PUPIL = "M162 134C171.941 134 180 125.941 180 116C180 106.059 171.941 98 162 98C152.059 98 144 106.059 144 116C144 125.941 152.059 134 162 134Z"
+    const val DOUBT_RIGHT_GLINT = "M155.88 115.28C159.26 115.28 162 112.54 162 109.16C162 105.78 159.26 103.04 155.88 103.04C152.5 103.04 149.76 105.78 149.76 109.16C149.76 112.54 152.5 115.28 155.88 115.28Z"
+    const val DOUBT_LEFT_BROW = "M62 112L112 116"
+    const val DOUBT_RIGHT_BROW = "M134 78C150 71.3333 166 73.3333 182 84"
+    const val DOUBT_MOUTH = "M108 176L140 168"
+
+    // --- HAPPY (240x240) ---
+    const val HAPPY_SHADOW = "M120 230C168.601 230 208 226.418 208 222C208 217.582 168.601 214 120 214C71.3989 214 32 217.582 32 222C32 226.418 71.3989 230 120 230Z"
+    const val HAPPY_TUFT = "M108 88L134 40L133 68L158 60L134 90L108 88Z"
+    const val HAPPY_BODY = "M120 86C184 86 212 120 212 154C212 192 182 204 120 204C58 204 28 192 28 154C28 120 56 86 120 86Z"
+    const val HAPPY_LEFT_EYE = "M66 142C80.6667 122 95.3333 122 110 142"
+    const val HAPPY_RIGHT_EYE = "M134 142C148.667 122 163.333 122 178 142"
+    const val HAPPY_MOUTH = "M92 158H150C146 196 96 196 92 158Z"
+    const val HAPPY_TONGUE = "M121 186C128.732 186 135 182.866 135 179C135 175.134 128.732 172 121 172C113.268 172 107 175.134 107 179C107 182.866 113.268 186 121 186Z"
+
+    // --- SLEEP (240x240) ---
+    const val SLEEP_SHADOW = "M120 230C174.124 230 218 226.418 218 222C218 217.582 174.124 214 120 214C65.8761 214 22 217.582 22 222C22 226.418 65.8761 230 120 230Z"
+    const val SLEEP_TUFT = "M134 130L190 118L168 138L196 150H146L134 130Z"
+    const val SLEEP_BODY = "M120 126C186 126 218 162 218 190C218 214 190 220 120 220C50 220 22 214 22 190C22 162 54 126 120 126Z"
+    const val SLEEP_LEFT_LID = "M66 176C80.6667 188 95.3333 188 110 176"
+    const val SLEEP_RIGHT_LID = "M134 176C148.667 188 163.333 188 178 176"
+    const val SLEEP_MOUTH = "M121 206C125.418 206 129 202.418 129 198C129 193.582 125.418 190 121 190C116.582 190 113 193.582 113 198C113 202.418 116.582 206 121 206Z"
+    const val SLEEP_ZZ = "M174 60H202L174 90H202M212 28H232L212 50H232"
+}
+
+internal object VibPaths {
+    // --- CALM (240x240) ---
+    val calmShadow by lazy { parseSvgPath(VibPathData.CALM_SHADOW) }
+    val calmLeftFoot by lazy { parseSvgPath(VibPathData.CALM_LEFT_FOOT) }
+    val calmRightFoot by lazy { parseSvgPath(VibPathData.CALM_RIGHT_FOOT) }
+    val calmTuft by lazy { parseSvgPath(VibPathData.CALM_TUFT) }
+    val calmBody by lazy { parseSvgPath(VibPathData.CALM_BODY) }
+    val calmLeftEyeWhite by lazy { parseSvgPath(VibPathData.CALM_LEFT_EYE_WHITE) }
+    val calmLeftPupil by lazy { parseSvgPath(VibPathData.CALM_LEFT_PUPIL) }
+    val calmLeftGlint by lazy { parseSvgPath(VibPathData.CALM_LEFT_GLINT) }
+    val calmRightEyeWhite by lazy { parseSvgPath(VibPathData.CALM_RIGHT_EYE_WHITE) }
+    val calmRightPupil by lazy { parseSvgPath(VibPathData.CALM_RIGHT_PUPIL) }
+    val calmRightGlint by lazy { parseSvgPath(VibPathData.CALM_RIGHT_GLINT) }
+    val calmLeftBrow by lazy { parseSvgPath(VibPathData.CALM_LEFT_BROW) }
+    val calmRightBrow by lazy { parseSvgPath(VibPathData.CALM_RIGHT_BROW) }
+    val calmMouth by lazy { parseSvgPath(VibPathData.CALM_MOUTH) }
+
+    // --- ALERT (240x240) ---
+    val alertShadow by lazy { parseSvgPath(VibPathData.ALERT_SHADOW) }
+    val alertShakeMarks by lazy { parseSvgPath(VibPathData.ALERT_SHAKE_MARKS) }
+    val alertTuft by lazy { parseSvgPath(VibPathData.ALERT_TUFT) }
+    val alertBody by lazy { parseSvgPath(VibPathData.ALERT_BODY) }
+    val alertLeftEyeWhite by lazy { parseSvgPath(VibPathData.ALERT_LEFT_EYE_WHITE) }
+    val alertLeftPupil by lazy { parseSvgPath(VibPathData.ALERT_LEFT_PUPIL) }
+    val alertLeftGlint by lazy { parseSvgPath(VibPathData.ALERT_LEFT_GLINT) }
+    val alertRightEyeWhite by lazy { parseSvgPath(VibPathData.ALERT_RIGHT_EYE_WHITE) }
+    val alertRightPupil by lazy { parseSvgPath(VibPathData.ALERT_RIGHT_PUPIL) }
+    val alertRightGlint by lazy { parseSvgPath(VibPathData.ALERT_RIGHT_GLINT) }
+    val alertLeftBrow by lazy { parseSvgPath(VibPathData.ALERT_LEFT_BROW) }
+    val alertRightBrow by lazy { parseSvgPath(VibPathData.ALERT_RIGHT_BROW) }
+    val alertMouth by lazy { parseSvgPath(VibPathData.ALERT_MOUTH) }
+    val alertTongue by lazy { parseSvgPath(VibPathData.ALERT_TONGUE) }
+
+    // --- DOUBT (240x240) ---
+    val doubtTuft by lazy { parseSvgPath(VibPathData.DOUBT_TUFT) }
+    val doubtBody by lazy { parseSvgPath(VibPathData.DOUBT_BODY) }
+    val doubtLeftEyeWhite by lazy { parseSvgPath(VibPathData.DOUBT_LEFT_EYE_WHITE) }
+    val doubtLeftPupil by lazy { parseSvgPath(VibPathData.DOUBT_LEFT_PUPIL) }
+    val doubtRightEyeWhite by lazy { parseSvgPath(VibPathData.DOUBT_RIGHT_EYE_WHITE) }
+    val doubtRightPupil by lazy { parseSvgPath(VibPathData.DOUBT_RIGHT_PUPIL) }
+    val doubtRightGlint by lazy { parseSvgPath(VibPathData.DOUBT_RIGHT_GLINT) }
+    val doubtLeftBrow by lazy { parseSvgPath(VibPathData.DOUBT_LEFT_BROW) }
+    val doubtRightBrow by lazy { parseSvgPath(VibPathData.DOUBT_RIGHT_BROW) }
+    val doubtMouth by lazy { parseSvgPath(VibPathData.DOUBT_MOUTH) }
+
+    // --- HAPPY (240x240) ---
+    val happyShadow by lazy { parseSvgPath(VibPathData.HAPPY_SHADOW) }
+    val happyTuft by lazy { parseSvgPath(VibPathData.HAPPY_TUFT) }
+    val happyBody by lazy { parseSvgPath(VibPathData.HAPPY_BODY) }
+    val happyLeftEye by lazy { parseSvgPath(VibPathData.HAPPY_LEFT_EYE) }
+    val happyRightEye by lazy { parseSvgPath(VibPathData.HAPPY_RIGHT_EYE) }
+    val happyMouth by lazy { parseSvgPath(VibPathData.HAPPY_MOUTH) }
+    val happyTongue by lazy { parseSvgPath(VibPathData.HAPPY_TONGUE) }
+
+    // --- SLEEP (240x240) ---
+    val sleepShadow by lazy { parseSvgPath(VibPathData.SLEEP_SHADOW) }
+    val sleepTuft by lazy { parseSvgPath(VibPathData.SLEEP_TUFT) }
+    val sleepBody by lazy { parseSvgPath(VibPathData.SLEEP_BODY) }
+    val sleepLeftLid by lazy { parseSvgPath(VibPathData.SLEEP_LEFT_LID) }
+    val sleepRightLid by lazy { parseSvgPath(VibPathData.SLEEP_RIGHT_LID) }
+    val sleepMouth by lazy { parseSvgPath(VibPathData.SLEEP_MOUTH) }
+    val sleepZz by lazy { parseSvgPath(VibPathData.SLEEP_ZZ) }
+}
+
+internal object BigFacePaths {
+    // --- ALERT (422x400, offset x=-10 to align with 402x400) ---
+    val alertLeftEyeWhite by lazy { parseSvgPath("M102 274C149.496 274 188 237.287 188 192C188 146.713 149.496 110 102 110C54.5035 110 16 146.713 16 192C16 237.287 54.5035 274 102 274Z") }
+    val alertLeftPupil by lazy { parseSvgPath("M138 238C156.778 238 172 222.778 172 204C172 185.222 156.778 170 138 170C119.222 170 104 185.222 104 204C104 222.778 119.222 238 138 238Z") }
+    val alertLeftLidCutout by lazy { parseSvgPath("M0 90L206 178V90H0Z") }
+    val alertRightEyeWhite by lazy { parseSvgPath("M322 262C365.078 262 400 227.974 400 186C400 144.026 365.078 110 322 110C278.922 110 244 144.026 244 186C244 227.974 278.922 262 322 262Z") }
+    val alertRightPupil by lazy { parseSvgPath("M288 229C305.121 229 319 215.121 319 198C319 180.879 305.121 167 288 167C270.879 167 257 180.879 257 198C257 215.121 270.879 229 288 229Z") }
+    val alertRightLidCutout by lazy { parseSvgPath("M422 88L226 176V88H422Z") }
+    val alertLeftBrow by lazy { parseSvgPath("M32 78C92 87.3333 144.667 110.667 190 148") }
+    val alertRightBrow by lazy { parseSvgPath("M396 74C336 84.6667 284.667 108.667 242 146") }
+    val alertMouth by lazy { parseSvgPath("M174 324C200.667 296 229.333 294 260 318") }
+    val alertShoutMouth by lazy { parseSvgPath("M142 382C142 326 172 298 211 298C250 298 280 326 280 382C254 362 168 362 142 382Z") }
+    val alertShoutTeeth by lazy { parseSvgPath("M162 330C174 312 192 305 211 305C230 305 248 312 260 330C228 320 194 320 162 330Z") }
+    val alertShoutTongue by lazy { parseSvgPath("M178 364C188 342 234 342 244 364C224 360 198 360 178 364Z") }
+
+    // --- OFF (402x400) ---
+    val offLeftLid by lazy { parseSvgPath("M40 180C81.3333 226.667 122.667 226.667 164 180") }
+    val offRightLid by lazy { parseSvgPath("M238 180C279.333 226.667 320.667 226.667 362 180") }
+    val offMouth by lazy { parseSvgPath("M202 338C217.464 338 230 322.778 230 304C230 285.222 217.464 270 202 270C186.536 270 174 285.222 174 304C174 322.778 186.536 338 202 338Z") }
+    val offZz by lazy { parseSvgPath("M282 66H326L282 112H326M344 24H372L344 54H372") }
+
+    // --- DOUBT (402x400) ---
+    val doubtLeftEyeWhite by lazy { parseSvgPath("M128 274C166.66 274 198 235.496 198 188C198 140.504 166.66 102 128 102C89.3401 102 58 140.504 58 188C58 235.496 89.3401 274 128 274Z") }
+    val doubtLeftPupil by lazy { parseSvgPath("M106 228C123.673 228 138 213.673 138 196C138 178.327 123.673 164 106 164C88.3269 164 74 178.327 74 196C74 213.673 88.3269 228 106 228Z") }
+    val doubtRightEyeWhite by lazy { parseSvgPath("M290 266C326.451 266 356 238.242 356 204C356 169.758 326.451 142 290 142C253.549 142 224 169.758 224 204C224 238.242 253.549 266 290 266Z") }
+    val doubtRightPupil by lazy { parseSvgPath("M268 242C284.569 242 298 228.569 298 212C298 195.431 284.569 182 268 182C251.431 182 238 195.431 238 212C238 228.569 251.431 242 268 242Z") }
+    val doubtRightLidCutout by lazy { parseSvgPath("M200 130H380V180C320 202.667 260 202.667 200 180V130Z") }
+    val doubtLeftBrow by lazy { parseSvgPath("M58 84C94 54.6667 133.333 50.6667 176 72") }
+    val doubtRightBrow by lazy { parseSvgPath("M236 162L352 156") }
+    val doubtMouth by lazy { parseSvgPath("M166 316C207.333 329.333 242 319.333 270 286") }
+
+    // --- SUSPICIOUS (402x400) ---
+    val suspLeftEyeWhite by lazy { parseSvgPath("M112 208C151.765 208 184 175.765 184 136C184 96.2355 151.765 64 112 64C72.2355 64 40 96.2355 40 136C40 175.765 72.2355 208 112 208Z") }
+    val suspLeftPupil by lazy { parseSvgPath("M128 192C144.569 192 158 178.569 158 162C158 145.431 144.569 132 128 132C111.431 132 98 145.431 98 162C98 178.569 111.431 192 128 192Z") }
+    val suspRightEyeWhite by lazy { parseSvgPath("M296 252C331.346 252 360 223.346 360 188C360 152.654 331.346 124 296 124C260.654 124 232 152.654 232 188C232 223.346 260.654 252 296 252Z") }
+    val suspRightPupil by lazy { parseSvgPath("M270 196C284.359 196 296 184.359 296 170C296 155.641 284.359 144 270 144C255.641 144 244 155.641 244 170C244 184.359 255.641 196 270 196Z") }
+    val suspMouth by lazy { parseSvgPath("M136 310L270 270") }
+    val suspSmile by lazy { parseSvgPath("M134 268Q201 335 268 268") }
+}

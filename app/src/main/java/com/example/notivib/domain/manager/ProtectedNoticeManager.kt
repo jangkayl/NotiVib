@@ -101,17 +101,9 @@ object ProtectedNoticeManager {
 
         val count = notices.size
         val latest = notices[0]
-        val title = "Protected Notifications ($count)"
-        val latestSnippet = if (latest.title.isNotEmpty() && latest.title != "No Title") {
-            latest.title
-        } else {
-            latest.text
-        }
-        val contentText = if (count == 1) {
-            "${latest.appName}: $latestSnippet"
-        } else {
-            "$count pending • Latest from ${latest.appName}: $latestSnippet"
-        }
+        val title = if (count == 1) "1 protected message" else "$count protected messages"
+        val apps = notices.map { it.appName }.distinct().joinToString(", ")
+        val contentText = "$apps. Stays until acknowledged."
 
         val inboxStyle = NotificationCompat.InboxStyle()
             .setBigContentTitle(title)
@@ -169,7 +161,8 @@ object ProtectedNoticeManager {
         )
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setSmallIcon(com.example.notivib.R.drawable.ic_stat_vib)
+            .setLargeIcon(com.example.notivib.presentation.components.vib.VibNotificationBitmap.render(context, com.example.notivib.presentation.components.vib.VibMood.CALM))
             .setContentTitle(title)
             .setContentText(contentText)
             .setStyle(inboxStyle)

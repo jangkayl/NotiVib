@@ -1,5 +1,8 @@
 package com.example.notivib.presentation.rules_list
 
+import com.example.notivib.presentation.components.Explanations
+import com.example.notivib.presentation.components.Explanation
+import com.example.notivib.presentation.components.ExplainFirstDialog
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -17,12 +20,17 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ArrowDropDown
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.Saver
@@ -41,8 +49,14 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.notivib.domain.model.AlarmRule
-import com.example.notivib.presentation.theme.SourceSerif4
-import com.example.notivib.presentation.theme.HostGrotesk
+import com.example.notivib.presentation.components.VibConfirmDialog
+import com.example.notivib.presentation.theme.Bricolage
+import com.example.notivib.presentation.theme.InstrumentSans
+import com.example.notivib.presentation.theme.LocalIsDarkTheme
+import com.example.notivib.presentation.theme.VibDanger
+import com.example.notivib.presentation.theme.VibInkDark
+import com.example.notivib.presentation.theme.VibLime
+import com.example.notivib.presentation.theme.notiVibSwitchColors
 
 private val chipListSaver = listSaver<SnapshotStateList<String>, String>(
     save = { it.toList() },
@@ -84,6 +98,7 @@ fun EditRuleScreen(
     var ringAlarm by rememberSaveable { mutableStateOf(rule?.ringAlarm ?: true) }
     var protectNotification by rememberSaveable { mutableStateOf(rule?.protectNotification ?: false) }
     var matchWholeWord by rememberSaveable { mutableStateOf(rule?.matchWholeWord ?: false) }
+    var autoStop by rememberSaveable { mutableStateOf(rule?.autoStop ?: false) }
     val ignoredKeywordChips = rememberSaveable(saver = chipListSaver) {
         mutableStateListOf<String>().apply {
             val triggerParsed = com.example.notivib.domain.model.parseKeywords(rule?.keyword ?: "").map { it.lowercase() }
@@ -137,9 +152,11 @@ fun EditRuleScreen(
     }
 
     // Colors matching the design
-    val darkSurface = Color(0xFF5B5B5B)
-    val accentColor = Color(0xFFD9FF0B)
-    val textColor = Color(0xFFE0E0E0)
+    val isDark = LocalIsDarkTheme.current
+    val darkSurface = MaterialTheme.colorScheme.surfaceVariant
+    val accentColor = VibLime
+    val textColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val switchColors = notiVibSwitchColors(isDark)
 
     val initialKeywordParsed = remember(rule) { com.example.notivib.domain.model.parseKeywords(rule?.keyword ?: "") }
     val initialIgnoredParsed = remember(rule) { com.example.notivib.domain.model.parseKeywords(rule?.ignoredKeywords ?: "") }
@@ -152,7 +169,7 @@ fun EditRuleScreen(
     val hasUnsavedChanges = remember(
         ruleName, currentKeywordString, targetPackage, activeDays, vibrationOnly, muteOutsideSchedule,
         remindSchedule, ringAlarm, protectNotification, matchWholeWord, hasCustomTimeWindows, customTimeWindows, startTimeMinute, endTimeMinute, currentIgnoredString,
-        triggerInputText, ignoredInputText, interceptAll
+        triggerInputText, ignoredInputText, interceptAll, autoStop
     ) {
         isPasted ||
         (!interceptAll && triggerInputText.trim().isNotEmpty()) ||
@@ -168,6 +185,7 @@ fun EditRuleScreen(
         ringAlarm != (rule?.ringAlarm ?: true) ||
         protectNotification != (rule?.protectNotification ?: false) ||
         matchWholeWord != (rule?.matchWholeWord ?: false) ||
+        autoStop != (rule?.autoStop ?: false) ||
         ignoredKeywordChips.toList() != initialIgnoredParsed ||
         hasCustomTimeWindows != (rule?.hasCustomTimeWindows ?: false) ||
         customTimeWindows != (rule?.customTimeWindows ?: emptyMap<Int, com.example.notivib.domain.model.TimeWindow>()) ||
@@ -214,7 +232,8 @@ fun EditRuleScreen(
             ignoredKeywords = com.example.notivib.domain.model.joinKeywords(effectiveIgnoredKeywordChips),
             ringAlarm = ringAlarm,
             protectNotification = protectNotification,
-            matchWholeWord = matchWholeWord
+            matchWholeWord = matchWholeWord,
+            autoStop = autoStop
         )
         onNavigateBack()
     }
@@ -232,107 +251,67 @@ fun EditRuleScreen(
         )
     }
 
+    var explanation by remember { mutableStateOf<Explanation?>(null) }
+    ExplainFirstDialog(explanation) { explanation = null }
+    // Both can make you miss something, so turning them on goes through an explanation.
+    val setAutoStop = { on: Boolean ->
+        if (on) explanation = Explanations.autoStop { autoStop = true } else autoStop = false
+    }
+    val setMuteOutsideSchedule = { on: Boolean ->
+        if (on) explanation = Explanations.muteOutsideSchedule { muteOutsideSchedule = true } else muteOutsideSchedule = false
+    }
+
     if (showRingEverythingDialog) {
-        AlertDialog(
-            onDismissRequest = { showRingEverythingDialog = false },
-            containerColor = Color(0xFF20201E),
-            title = { Text("Ring for everything?", fontFamily = SourceSerif4, fontWeight = FontWeight.Bold, color = Color.White) },
-            text = {
-                Text(
-                    "This rule matches every notification from every app and rings an alarm for each one. Pick a target app or add trigger keywords to narrow it, or turn off Ring alarm.",
-                    color = Color.White.copy(alpha = 0.8f),
-                    fontFamily = HostGrotesk
-                )
+        VibConfirmDialog(
+            title = "Ring for everything?",
+            body = "This rule matches every notification from every app and rings an alarm for each one. Pick a target app or add trigger keywords to narrow it, or turn off Ring alarm.",
+            primaryLabel = "Keep editing",
+            onPrimaryClick = { showRingEverythingDialog = false },
+            secondaryLabel = "Save anyway",
+            onSecondaryClick = {
+                showRingEverythingDialog = false
+                performSave()
             },
-            confirmButton = {
-                Button(
-                    onClick = { showRingEverythingDialog = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = accentColor, contentColor = Color(0xFF20201E)),
-                    shape = RoundedCornerShape(20.dp)
-                ) {
-                    Text("Keep Editing", fontFamily = SourceSerif4, fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                Button(
-                    onClick = {
-                        showRingEverythingDialog = false
-                        performSave()
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color.DarkGray, contentColor = Color.White),
-                    shape = RoundedCornerShape(20.dp)
-                ) {
-                    Text("Save Anyway", fontFamily = SourceSerif4, fontWeight = FontWeight.Bold)
-                }
-            }
+            onDismissRequest = { showRingEverythingDialog = false }
         )
     }
 
     if (showDeleteConfirmDialog) {
-        AlertDialog(
-            onDismissRequest = { showDeleteConfirmDialog = false },
-            containerColor = Color(0xFF20201E),
-            title = { Text("Delete Rule?", fontFamily = SourceSerif4, fontWeight = FontWeight.Bold, color = Color.White) },
-            text = { Text("Are you sure you want to delete this rule?\nThis action cannot be undone.", color = Color.White.copy(alpha = 0.8f)) },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showDeleteConfirmDialog = false
-                        if (rule != null) {
-                            viewModel.deleteRule(rule.id)
-                            onNavigateBack()
-                        }
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = Color.White),
-                    shape = RoundedCornerShape(20.dp)
-                ) {
-                    Text("Delete", fontFamily = SourceSerif4, fontWeight = FontWeight.Bold)
+        VibConfirmDialog(
+            title = "Delete rule?",
+            body = "Are you sure you want to delete this rule? This action cannot be undone.",
+            primaryLabel = "Delete",
+            onPrimaryClick = {
+                showDeleteConfirmDialog = false
+                if (rule != null) {
+                    viewModel.deleteRule(rule.id)
+                    onNavigateBack()
                 }
             },
-            dismissButton = {
-                Button(
-                    onClick = { showDeleteConfirmDialog = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = accentColor, contentColor = Color(0xFF20201E)),
-                    shape = RoundedCornerShape(20.dp)
-                ) {
-                    Text("Cancel", fontFamily = SourceSerif4, fontWeight = FontWeight.Bold)
-                }
-            }
+            secondaryLabel = "Cancel",
+            onSecondaryClick = { showDeleteConfirmDialog = false },
+            onDismissRequest = { showDeleteConfirmDialog = false },
+            primaryIsDestructive = true
         )
     }
 
     if (showUnsavedChangesDialog) {
-        AlertDialog(
-            onDismissRequest = {
+        VibConfirmDialog(
+            title = "Unsaved changes",
+            body = "You have unsaved changes. Are you sure you want to discard them?",
+            primaryLabel = "Keep editing",
+            onPrimaryClick = {
                 showUnsavedChangesDialog = false
                 onLeaveCancelled()
             },
-            containerColor = Color(0xFF20201E),
-            title = { Text("Unsaved Changes", fontFamily = SourceSerif4, fontWeight = FontWeight.Bold, color = Color.White) },
-            text = { Text("You have unsaved changes. Are you sure you want to discard them?", color = Color.White.copy(alpha = 0.8f)) },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showUnsavedChangesDialog = false
-                        onNavigateBack()
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = Color.White),
-                    shape = RoundedCornerShape(20.dp)
-                ) {
-                    Text("Discard", fontFamily = SourceSerif4, fontWeight = FontWeight.Bold)
-                }
+            secondaryLabel = "Discard",
+            onSecondaryClick = {
+                showUnsavedChangesDialog = false
+                onNavigateBack()
             },
-            dismissButton = {
-                Button(
-                    onClick = {
-                        showUnsavedChangesDialog = false
-                        onLeaveCancelled()
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = accentColor, contentColor = Color(0xFF20201E)),
-                    shape = RoundedCornerShape(20.dp)
-                ) {
-                    Text("Keep Editing", fontFamily = SourceSerif4, fontWeight = FontWeight.Bold)
-                }
+            onDismissRequest = {
+                showUnsavedChangesDialog = false
+                onLeaveCancelled()
             }
         )
     }
@@ -343,15 +322,15 @@ fun EditRuleScreen(
             TopAppBar(
                 navigationIcon = {
                     IconButton(onClick = handleBack) {
-                        Icon(com.example.notivib.presentation.theme.icons.arrow_back_ios_new, contentDescription = "Back", tint = Color.White)
+                        Icon(com.example.notivib.presentation.theme.icons.arrow_back_ios_new, contentDescription = "Back", tint = MaterialTheme.colorScheme.onSurface)
                     }
                 },
                 title = { 
                     Text(
-                        if (isNew) "New Rule" else "Edit Rule", 
-                        fontFamily = SourceSerif4, 
-                        fontWeight = FontWeight.Bold, 
-                        color = Color.White
+                        if (isNew) "New rule" else "Edit rule", 
+                        fontFamily = Bricolage, 
+                        fontWeight = FontWeight.ExtraBold, 
+                        color = MaterialTheme.colorScheme.onSurface
                     ) 
                 },
                 actions = {
@@ -359,7 +338,7 @@ fun EditRuleScreen(
                         IconButton(onClick = { 
                             showDeleteConfirmDialog = true
                         }) {
-                            Icon(Icons.Outlined.Delete, contentDescription = "Delete Rule", tint = Color.Red)
+                            Icon(Icons.Outlined.Delete, contentDescription = "Delete Rule", tint = VibDanger)
                         }
                     }
                 },
@@ -367,102 +346,134 @@ fun EditRuleScreen(
             )
         },
         bottomBar = {
-            Row(
+            val bg = MaterialTheme.colorScheme.background
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(24.dp),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                TextButton(
-                    onClick = handleBack,
-                    modifier = Modifier.padding(end = 24.dp)
-                ) {
-                    Text(
-                        text = "Cancel",
-                        color = Color.White,
-                        fontFamily = SourceSerif4,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 18.sp
+                    .background(
+                        androidx.compose.ui.graphics.Brush.verticalGradient(
+                            0.0f to Color.Transparent,
+                            0.32f to bg.copy(alpha = 0.88f),
+                            0.65f to bg,
+                            1.0f to bg
+                        )
                     )
-                }
-                Button(
-                    onClick = {
-                        if (!interceptAll && triggerInputText.trim().isNotEmpty()) {
-                            val ok = tryAddKeyword(triggerInputText, keywordChips, ignoredKeywordChips, "Trigger Keywords", "Ignored Keywords", context) {
-                                triggerInputText = ""
-                            }
-                            if (!ok) return@Button
-                        }
-
-                        if (ignoredInputText.trim().isNotEmpty()) {
-                            val ok = tryAddKeyword(ignoredInputText, ignoredKeywordChips, effectiveKeywordChips, "Ignored Keywords", "Trigger Keywords", context) {
-                                ignoredInputText = ""
-                            }
-                            if (!ok) return@Button
-                        }
-
-                        if (!interceptAll && keywordChips.isEmpty()) {
-                            android.widget.Toast.makeText(context, "Please add at least one trigger keyword", android.widget.Toast.LENGTH_SHORT).show()
-                            return@Button
-                        }
-
-                        if (!hasRuleAction(targetPackage, ringAlarm, protectNotification, muteOutsideSchedule)) {
-                            android.widget.Toast.makeText(context, if (targetPackage == "ANY") "Rule must either ring alarm or protect notification" else "Rule must either ring alarm, protect notification, or mute outside schedule", android.widget.Toast.LENGTH_SHORT).show()
-                            return@Button
-                        }
-
-                        val existingRules = viewModel.rules.value
-                        val isDuplicateName = existingRules.any { it.ruleName.equals(ruleName, ignoreCase = true) && it.ruleName.isNotEmpty() && it.id != rule?.id }
-                        
-                        if (isDuplicateName) {
-                            android.widget.Toast.makeText(context, "A rule with this name already exists", android.widget.Toast.LENGTH_SHORT).show()
-                            return@Button
-                        }
-                        
-                        val isExactDuplicate = existingRules.any { 
-                            it.id != rule?.id &&
-                            it.targetPackage == targetPackage &&
-                            it.keyword == com.example.notivib.domain.model.joinKeywords(effectiveKeywordChips) &&
-                            it.ignoredKeywords == com.example.notivib.domain.model.joinKeywords(effectiveIgnoredKeywordChips) &&
-                            it.matchWholeWord == matchWholeWord &&
-                            it.activeDays == activeDays &&
-                            it.startTimeMinute == startTimeMinute &&
-                            it.endTimeMinute == endTimeMinute &&
-                            it.vibrationOnly == vibrationOnly &&
-                            it.muteOutsideSchedule == muteOutsideSchedule &&
-                            it.remindSchedule == remindSchedule &&
-                            it.ringAlarm == ringAlarm &&
-                            it.protectNotification == protectNotification &&
-                            it.hasCustomTimeWindows == hasCustomTimeWindows &&
-                            it.customTimeWindows == customTimeWindows
-                        }
-                        
-                        if (isExactDuplicate) {
-                            android.widget.Toast.makeText(context, "An identical rule already exists for this app", android.widget.Toast.LENGTH_SHORT).show()
-                            return@Button
-                        }
-
-                        if (shouldWarnRingForEverything(targetPackage, interceptAll, ringAlarm)) {
-                            showRingEverythingDialog = true
-                            return@Button
-                        }
-
-                        val needsReminder = targetPackage != "ANY" && targetPackage.isNotEmpty() &&
-                            !com.example.notivib.framework.utils.EngineState.isNotificationReminderAcknowledged(context, targetPackage)
-                        if (needsReminder) {
-                            showNotificationPermissionDialog = true
-                        } else {
-                            performSave()
-                        }
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = accentColor, contentColor = Color.Black),
-                    shape = RoundedCornerShape(16.dp),
+            ) {
+                Row(
                     modifier = Modifier
-                        .width(140.dp)
-                        .height(50.dp)
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Save Rule", fontFamily = SourceSerif4, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    Button(
+                        onClick = handleBack,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            contentColor = MaterialTheme.colorScheme.onSurface
+                        ),
+                        shape = RoundedCornerShape(99.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(52.dp)
+                    ) {
+                        Text(
+                            text = "Cancel",
+                            fontFamily = InstrumentSans,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 16.sp,
+                            lineHeight = 20.sp
+                        )
+                    }
+                    Button(
+                        onClick = {
+                            if (!interceptAll && triggerInputText.trim().isNotEmpty()) {
+                                val ok = tryAddKeyword(triggerInputText, keywordChips, ignoredKeywordChips, "Trigger Keywords", "Ignored Keywords", context) {
+                                    triggerInputText = ""
+                                }
+                                if (!ok) return@Button
+                            }
+
+                            if (ignoredInputText.trim().isNotEmpty()) {
+                                val ok = tryAddKeyword(ignoredInputText, ignoredKeywordChips, effectiveKeywordChips, "Ignored Keywords", "Trigger Keywords", context) {
+                                    ignoredInputText = ""
+                                }
+                                if (!ok) return@Button
+                            }
+
+                            if (!interceptAll && keywordChips.isEmpty()) {
+                                android.widget.Toast.makeText(context, "Please add at least one trigger keyword", android.widget.Toast.LENGTH_SHORT).show()
+                                return@Button
+                            }
+
+                            if (!hasRuleAction(targetPackage, ringAlarm, protectNotification, muteOutsideSchedule)) {
+                                android.widget.Toast.makeText(context, if (targetPackage == "ANY") "Rule must either ring alarm or protect notification" else "Rule must either ring alarm, protect notification, or mute outside schedule", android.widget.Toast.LENGTH_SHORT).show()
+                                return@Button
+                            }
+
+                            val existingRules = viewModel.rules.value
+                            val isDuplicateName = existingRules.any { it.ruleName.equals(ruleName, ignoreCase = true) && it.ruleName.isNotEmpty() && it.id != rule?.id }
+                            
+                            if (isDuplicateName) {
+                                android.widget.Toast.makeText(context, "A rule with this name already exists", android.widget.Toast.LENGTH_SHORT).show()
+                                return@Button
+                            }
+                            
+                            val isExactDuplicate = existingRules.any { 
+                                it.id != rule?.id &&
+                                it.targetPackage == targetPackage &&
+                                it.keyword == com.example.notivib.domain.model.joinKeywords(effectiveKeywordChips) &&
+                                it.ignoredKeywords == com.example.notivib.domain.model.joinKeywords(effectiveIgnoredKeywordChips) &&
+                                it.matchWholeWord == matchWholeWord &&
+                                it.activeDays == activeDays &&
+                                it.startTimeMinute == startTimeMinute &&
+                                it.endTimeMinute == endTimeMinute &&
+                                it.vibrationOnly == vibrationOnly &&
+                                it.muteOutsideSchedule == muteOutsideSchedule &&
+                                it.remindSchedule == remindSchedule &&
+                                it.ringAlarm == ringAlarm &&
+                                it.protectNotification == protectNotification &&
+                                it.autoStop == autoStop &&
+                                it.hasCustomTimeWindows == hasCustomTimeWindows &&
+                                it.customTimeWindows == customTimeWindows
+                            }
+                            
+                            if (isExactDuplicate) {
+                                android.widget.Toast.makeText(context, "An identical rule already exists for this app", android.widget.Toast.LENGTH_SHORT).show()
+                                return@Button
+                            }
+
+                            if (shouldWarnRingForEverything(targetPackage, interceptAll, ringAlarm)) {
+                                showRingEverythingDialog = true
+                                return@Button
+                            }
+
+                            val needsReminder = targetPackage != "ANY" && targetPackage.isNotEmpty() &&
+                                !com.example.notivib.framework.utils.EngineState.isNotificationReminderAcknowledged(context, targetPackage)
+                            if (needsReminder) {
+                                showNotificationPermissionDialog = true
+                            } else {
+                                performSave()
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = if (isDark) MaterialTheme.colorScheme.onPrimary else VibLime
+                        ),
+                        shape = RoundedCornerShape(99.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(52.dp)
+                    ) {
+                        Text(
+                            "Save rule",
+                            fontFamily = InstrumentSans,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 16.sp,
+                            lineHeight = 20.sp
+                        )
+                    }
                 }
             }
         }
@@ -470,290 +481,505 @@ fun EditRuleScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
-                .padding(horizontal = 24.dp)
-                .verticalScroll(rememberScrollState())
+                .padding(top = padding.calculateTopPadding())
+                .padding(horizontal = 16.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Text(
-                "Configure interception parameters for this rule.",
-                fontFamily = HostGrotesk,
-                color = textColor,
-                fontSize = 14.sp,
-                modifier = Modifier.padding(bottom = 8.dp)
-            )
-
-            Text("Rule Name", color = Color.White, fontFamily = HostGrotesk, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-            Spacer(Modifier.height(8.dp))
-            OutlinedTextField(
-                value = ruleName,
-                onValueChange = { if (it.length <= 50) ruleName = it },
-                placeholder = { Text("e.g. Work Rule", color = Color.Gray, fontFamily = HostGrotesk) },
+            Surface(
                 modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                shape = RoundedCornerShape(12.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = darkSurface,
-                    unfocusedContainerColor = darkSurface,
-                    focusedBorderColor = Color.Transparent,
-                    unfocusedBorderColor = Color.Transparent,
-                    focusedTextColor = accentColor,
-                    unfocusedTextColor = accentColor
-                )
-            )
-            
-            Spacer(Modifier.height(24.dp))
-
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { interceptAll = !interceptAll }.padding(vertical = 8.dp)) {
-                Switch(
-                    checked = interceptAll,
-                    onCheckedChange = { interceptAll = it },
-                    colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = accentColor, uncheckedThumbColor = Color.Gray, uncheckedTrackColor = darkSurface)
-                )
-                Spacer(Modifier.width(16.dp))
-                Column {
-                    Text("Intercept all notifications", fontFamily = HostGrotesk, fontWeight = FontWeight.Bold, color = Color.White, fontSize = 14.sp)
-                    Text("Matches every notification from the target app; trigger and ignored keywords are not needed.", fontFamily = HostGrotesk, color = textColor, fontSize = 12.sp)
-                }
-            }
-
-            Spacer(Modifier.height(16.dp))
-
-            if (!interceptAll) {
-                KeywordChipInputGroup(
-                    title = "Trigger Keywords",
-                    placeholder = "Type keyword & tap +",
-                    textInput = triggerInputText,
-                    onTextInputChange = { triggerInputText = it },
-                    keywords = keywordChips,
-                    otherKeywords = ignoredKeywordChips,
-                    otherTitle = "Ignored Keywords",
-                    darkSurface = darkSurface,
-                    accentColor = accentColor,
-                    textColor = textColor
-                )
-
-                Spacer(Modifier.height(24.dp))
-            }
-
-            KeywordChipInputGroup(
-                title = "Ignored Keywords",
-                placeholder = "Type keyword & tap +",
-                helperText = "Notifications containing these words will be skipped even if they match trigger keywords.",
-                textInput = ignoredInputText,
-                onTextInputChange = { ignoredInputText = it },
-                keywords = ignoredKeywordChips,
-                otherKeywords = effectiveKeywordChips,
-                otherTitle = "Trigger Keywords",
-                darkSurface = darkSurface,
-                accentColor = accentColor,
-                textColor = textColor
-            )
-
-            if (!interceptAll || ignoredKeywordChips.isNotEmpty()) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { matchWholeWord = !matchWholeWord }.padding(vertical = 8.dp)) {
-                    Checkbox(
-                        checked = matchWholeWord,
-                        onCheckedChange = { matchWholeWord = it },
-                        colors = CheckboxDefaults.colors(checkedColor = accentColor, checkmarkColor = Color.Black, uncheckedColor = Color.White)
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surface
+            ) {
+                Column(modifier = Modifier.padding(18.dp)) {
+                    Text("Rule name", color = MaterialTheme.colorScheme.onSurfaceVariant, fontFamily = InstrumentSans, fontWeight = FontWeight.Bold, fontSize = 13.sp, lineHeight = 17.sp)
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = ruleName,
+                        onValueChange = { if (it.length <= 50) ruleName = it },
+                        placeholder = { Text("e.g. Work Rule", color = MaterialTheme.colorScheme.onSurfaceVariant, fontFamily = InstrumentSans) },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = darkSurface,
+                            unfocusedContainerColor = darkSurface,
+                            focusedBorderColor = Color.Transparent,
+                            unfocusedBorderColor = Color.Transparent,
+                            focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                            unfocusedTextColor = MaterialTheme.colorScheme.onSurface
+                        )
                     )
-                    Spacer(Modifier.width(16.dp))
-                    Column {
-                        Text("Match whole words only", fontFamily = HostGrotesk, fontWeight = FontWeight.Bold, color = Color.White, fontSize = 14.sp)
-                        Text("\"art\" will not match \"party\". Applies to trigger and ignored keywords.", fontFamily = HostGrotesk, color = textColor, fontSize = 12.sp)
-                    }
                 }
             }
 
-            Spacer(Modifier.height(24.dp))
-
-            Text("Target Application", color = Color.White, fontFamily = HostGrotesk, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-            Spacer(Modifier.height(8.dp))
-            Card(
-                shape = RoundedCornerShape(12.dp),
-                colors = CardDefaults.cardColors(containerColor = darkSurface),
-                modifier = Modifier.fillMaxWidth().clickable { expanded = true }
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surface
             ) {
                 Row(
-                    modifier = Modifier.padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { interceptAll = !interceptAll }
+                        .padding(18.dp)
                 ) {
-                    if (targetPackage == "ANY") {
-                        Icon(Icons.Outlined.Apps, contentDescription = null, tint = accentColor, modifier = Modifier.size(48.dp))
-                    } else {
-                        AppIconImage(packageName = targetPackage, modifier = Modifier.size(48.dp))
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Intercept all notifications", fontFamily = InstrumentSans, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, lineHeight = 19.sp)
+                        Text("Every notification from the app; keywords not needed.", fontFamily = InstrumentSans, color = textColor, fontSize = 12.5.sp, lineHeight = 16.sp)
                     }
-                    Spacer(Modifier.width(16.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(appName, fontFamily = SourceSerif4, fontWeight = FontWeight.Bold, color = accentColor, fontSize = 18.sp)
-                        Text(if (targetPackage == "ANY") "ALL APPLICATIONS" else targetPackage, fontFamily = HostGrotesk, color = Color.White, fontSize = 14.sp)
+                    Spacer(Modifier.width(12.dp))
+                    Switch(
+                        checked = interceptAll,
+                        onCheckedChange = { interceptAll = it },
+                        colors = switchColors
+                    )
+                }
+            }
+
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surface
+            ) {
+                Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (!interceptAll) {
+                        KeywordChipInputGroup(
+                            title = "Trigger keywords",
+                            placeholder = "Type keyword & tap +",
+                            textInput = triggerInputText,
+                            onTextInputChange = { triggerInputText = it },
+                            keywords = keywordChips,
+                            otherKeywords = ignoredKeywordChips,
+                            otherTitle = "Ignored keywords",
+                            darkSurface = darkSurface,
+                            accentColor = accentColor,
+                            textColor = textColor,
+                            isTrigger = true
+                        )
                     }
-                    Icon(Icons.Outlined.ArrowDropDown, contentDescription = null, tint = Color.White)
+
+                    KeywordChipInputGroup(
+                        title = "Ignored keywords",
+                        placeholder = "Type keyword & tap +",
+                        helperText = "Notifications containing these words are skipped even if they match.",
+                        textInput = ignoredInputText,
+                        onTextInputChange = { ignoredInputText = it },
+                        keywords = ignoredKeywordChips,
+                        otherKeywords = effectiveKeywordChips,
+                        otherTitle = "Trigger keywords",
+                        darkSurface = darkSurface,
+                        accentColor = accentColor,
+                        textColor = textColor,
+                        isTrigger = false
+                    )
+
+                    if (!interceptAll || ignoredKeywordChips.isNotEmpty()) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { matchWholeWord = !matchWholeWord }
+                                .padding(top = 4.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text("Match whole words only", fontFamily = InstrumentSans, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, lineHeight = 18.sp)
+                                Text("\"art\" will not match \"party\".", fontFamily = InstrumentSans, color = textColor, fontSize = 12.sp, lineHeight = 16.sp)
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Switch(
+                                checked = matchWholeWord,
+                                onCheckedChange = { matchWholeWord = it },
+                                colors = switchColors
+                            )
+                        }
+                    }
+                }
+            }
+
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surface
+            ) {
+                Column(modifier = Modifier.padding(18.dp)) {
+                    Text("Target application", color = MaterialTheme.colorScheme.onSurfaceVariant, fontFamily = InstrumentSans, fontWeight = FontWeight.Bold, fontSize = 13.sp, lineHeight = 17.sp)
+                    Spacer(Modifier.height(10.dp))
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = darkSurface,
+                        modifier = Modifier.fillMaxWidth().clickable { expanded = true }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 13.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (targetPackage == "ANY") {
+                                Icon(Icons.Outlined.Apps, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(28.dp))
+                            } else {
+                                AppIconImage(packageName = targetPackage, modifier = Modifier.size(28.dp))
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Text(
+                                text = if (targetPackage == "ANY") "All Applications" else appName,
+                                fontFamily = InstrumentSans,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontSize = 15.sp,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = "Change",
+                                fontFamily = InstrumentSans,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                                lineHeight = 17.sp,
+                                color = if (isDark) accentColor else MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
                 }
             }
 
             if (expanded) {
-                Dialog(onDismissRequest = { expanded = false }) {
-                    Card(
-                        modifier = Modifier.fillMaxWidth().fillMaxHeight(0.8f).padding(8.dp),
-                        shape = RoundedCornerShape(24.dp),
-                        colors = CardDefaults.cardColors(containerColor = darkSurface)
+                Dialog(
+                    onDismissRequest = { expanded = false },
+                    properties = DialogProperties(usePlatformDefaultWidth = false)
+                ) {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 14.dp, vertical = 20.dp),
+                        shape = RoundedCornerShape(28.dp),
+                        color = MaterialTheme.colorScheme.background,
+                        tonalElevation = 0.dp
                     ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Text("Select Target Application", color = Color.White, fontFamily = SourceSerif4, fontWeight = FontWeight.Bold, fontSize = 20.sp)
-                            Spacer(Modifier.height(16.dp))
-                            OutlinedTextField(
-                                value = searchQuery,
-                                onValueChange = { searchQuery = it },
-                                placeholder = { Text("Search apps...", color = Color.LightGray) },
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 20.dp, vertical = 18.dp)
+                        ) {
+                            Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, tint = accentColor) },
-                                singleLine = true,
-                                shape = RoundedCornerShape(24.dp),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedContainerColor = Color(0xFF404040),
-                                    unfocusedContainerColor = Color(0xFF404040),
-                                    focusedBorderColor = accentColor,
-                                    unfocusedBorderColor = Color.Transparent,
-                                    focusedTextColor = Color.White,
-                                    unfocusedTextColor = Color.White
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                IconButton(
+                                    onClick = { expanded = false },
+                                    modifier = Modifier.size(36.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = com.example.notivib.presentation.theme.icons.arrow_back_ios_new,
+                                        contentDescription = "Back",
+                                        tint = MaterialTheme.colorScheme.onBackground,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = "Select app",
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                    fontFamily = Bricolage,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 22.sp,
+                                    lineHeight = 26.sp
                                 )
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            LazyColumn(modifier = Modifier.weight(1f)) {
-                                item {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().clickable {
-                                            targetPackage = "ANY"
-                                            appName = "Any App"
-                                            expanded = false
-                                        }.padding(16.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Icon(Icons.Outlined.Apps, contentDescription = null, tint = accentColor, modifier = Modifier.size(32.dp))
-                                        Spacer(Modifier.width(16.dp))
-                                        Text("ALL APPLICATIONS", color = Color.White, fontWeight = FontWeight.ExtraBold)
+                            }
+
+                            Spacer(Modifier.height(14.dp))
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(44.dp)
+                                    .clip(RoundedCornerShape(99.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                                    .padding(horizontal = 16.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Search,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                                    if (searchQuery.isEmpty()) {
+                                        Text(
+                                            text = "Search apps...",
+                                            fontFamily = InstrumentSans,
+                                            fontSize = 14.sp,
+                                            lineHeight = 18.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
                                     }
-                                    HorizontalDivider(color = Color.Gray)
+                                    BasicTextField(
+                                        value = searchQuery,
+                                        onValueChange = { searchQuery = it },
+                                        singleLine = true,
+                                        textStyle = TextStyle(
+                                            fontFamily = InstrumentSans,
+                                            fontSize = 14.sp,
+                                            lineHeight = 18.sp,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        ),
+                                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
                                 }
-                                val filteredApps = installedApps.filter { 
-                                    it.name.contains(searchQuery, ignoreCase = true) || it.packageName.contains(searchQuery, ignoreCase = true) 
+                            }
+
+                            Spacer(Modifier.height(14.dp))
+
+                            val allAppsFg = if (isDark) MaterialTheme.colorScheme.onPrimary else VibLime
+                            Surface(
+                                onClick = {
+                                    targetPackage = "ANY"
+                                    appName = "Any App"
+                                    expanded = false
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp),
+                                shape = RoundedCornerShape(99.dp),
+                                color = MaterialTheme.colorScheme.primary
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(horizontal = 18.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = "ALL APPLICATIONS",
+                                        fontFamily = InstrumentSans,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 14.sp,
+                                        lineHeight = 18.sp,
+                                        color = allAppsFg
+                                    )
+                                    if (targetPackage == "ANY") {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Check,
+                                            contentDescription = "Selected",
+                                            tint = allAppsFg,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
                                 }
-                                items(filteredApps) { app ->
+                            }
+
+                            Spacer(Modifier.height(10.dp))
+
+                            val filteredApps = installedApps.filter {
+                                it.name.contains(searchQuery, ignoreCase = true) || it.packageName.contains(searchQuery, ignoreCase = true)
+                            }
+                            LazyColumn(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                items(filteredApps, key = { it.packageName }) { app ->
+                                    val isSelected = targetPackage == app.packageName
                                     Row(
-                                        modifier = Modifier.fillMaxWidth().clickable {
-                                            targetPackage = app.packageName
-                                            appName = app.name
-                                            expanded = false
-                                        }.padding(16.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(16.dp))
+                                            .clickable {
+                                                targetPackage = app.packageName
+                                                appName = app.name
+                                                expanded = false
+                                            }
+                                            .padding(horizontal = 4.dp, vertical = 10.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        AppIconImage(packageName = app.packageName, modifier = Modifier.size(32.dp))
-                                        Spacer(Modifier.width(16.dp))
-                                        Column {
-                                            Text(app.name, color = Color.White, fontWeight = FontWeight.SemiBold)
-                                            Text(app.packageName, color = Color.Gray, fontSize = 12.sp)
+                                        AppIconImage(
+                                            packageName = app.packageName,
+                                            modifier = Modifier
+                                                .size(36.dp)
+                                                .clip(RoundedCornerShape(10.dp))
+                                        )
+                                        Spacer(Modifier.width(14.dp))
+                                        Text(
+                                            text = app.name,
+                                            fontFamily = InstrumentSans,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                                            fontSize = 15.sp,
+                                            lineHeight = 19.sp,
+                                            color = MaterialTheme.colorScheme.onBackground,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        if (isSelected) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Check,
+                                                contentDescription = "Selected",
+                                                tint = MaterialTheme.colorScheme.onBackground,
+                                                modifier = Modifier.size(20.dp)
+                                            )
                                         }
                                     }
                                 }
                             }
-                            Spacer(Modifier.height(16.dp))
-                            Button(onClick = { expanded = false }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color.DarkGray)) {
-                                Text("Cancel", color = Color.White)
+
+                            Spacer(Modifier.height(12.dp))
+
+                            Button(
+                                onClick = { expanded = false },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(52.dp),
+                                shape = RoundedCornerShape(99.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                    contentColor = MaterialTheme.colorScheme.onSurface
+                                )
+                            ) {
+                                Text(
+                                    text = "Cancel",
+                                    fontFamily = InstrumentSans,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 15.sp,
+                                    lineHeight = 19.sp
+                                )
                             }
                         }
                     }
                 }
             }
 
-            Spacer(Modifier.height(24.dp))
-
-            Text("Active Days", color = Color.White, fontFamily = HostGrotesk, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-            Spacer(Modifier.height(12.dp))
-            Row(
+            Surface(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surface
             ) {
-                EDITOR_DAY_LABELS.forEach { (day, label) ->
-                    val isActive = activeDays.contains(day)
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .background(if (isActive) accentColor else darkSurface, CircleShape)
-                            .clickable {
-                                val newDays = activeDays.toMutableSet()
-                                if (isActive) {
-                                    if (newDays.size > 1) newDays.remove(day)
-                                } else {
-                                    newDays.add(day)
-                                }
-                                activeDays = newDays
-                            },
-                        contentAlignment = Alignment.Center
+                Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Active days", color = MaterialTheme.colorScheme.onSurfaceVariant, fontFamily = InstrumentSans, fontWeight = FontWeight.Bold, fontSize = 13.sp, lineHeight = 17.sp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(
-                            text = label,
-                            fontFamily = SourceSerif4,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 13.sp,
-                            maxLines = 1,
-                            softWrap = false,
-                            color = if (isActive) Color.Black else Color.White
+                        val inactiveDayBg = if (isDark) darkSurface else Color(0xFFCFC6B8)
+                        val inactiveDayFg = if (isDark) MaterialTheme.colorScheme.onSurface else Color.White
+                        EDITOR_DAY_LABELS.forEach { (day, label) ->
+                            val isActive = activeDays.contains(day)
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .background(
+                                        if (isActive) MaterialTheme.colorScheme.primary else inactiveDayBg,
+                                        RoundedCornerShape(12.dp)
+                                    )
+                                    .clickable {
+                                        val newDays = activeDays.toMutableSet()
+                                        if (isActive) {
+                                            if (newDays.size > 1) newDays.remove(day)
+                                        } else {
+                                            newDays.add(day)
+                                        }
+                                        activeDays = newDays
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = label.take(1),
+                                    fontFamily = Bricolage,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 16.sp,
+                                    lineHeight = 18.sp,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    color = if (isActive) MaterialTheme.colorScheme.onPrimary else inactiveDayFg
+                                )
+                            }
+                        }
+                    }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth().clickable { hasCustomTimeWindows = !hasCustomTimeWindows }
+                    ) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("Custom schedule per day", fontFamily = InstrumentSans, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, lineHeight = 19.sp)
+                            Text("Different start and end times for each day.", fontFamily = InstrumentSans, color = textColor, fontSize = 12.5.sp, lineHeight = 16.sp)
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Switch(
+                            checked = hasCustomTimeWindows,
+                            onCheckedChange = { hasCustomTimeWindows = it },
+                            colors = switchColors
                         )
                     }
-                }
-            }
-            
-            Spacer(Modifier.height(24.dp))
-            
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { hasCustomTimeWindows = !hasCustomTimeWindows }.padding(vertical = 8.dp)) {
-                Checkbox(
-                    checked = hasCustomTimeWindows, 
-                    onCheckedChange = { hasCustomTimeWindows = it },
-                    colors = CheckboxDefaults.colors(checkedColor = accentColor, checkmarkColor = Color.Black, uncheckedColor = Color.White)
-                )
-                Spacer(Modifier.width(16.dp))
-                Column {
-                    Text("Custom schedule per active day", fontFamily = HostGrotesk, fontWeight = FontWeight.Bold, color = Color.White, fontSize = 14.sp)
-                    Text("Set different start and end times for each day.", fontFamily = HostGrotesk, color = textColor, fontSize = 12.sp)
-                }
-            }
-            
-            Spacer(Modifier.height(8.dp))
             
             if (!hasCustomTimeWindows) {
                 var showStartTimePicker by remember { mutableStateOf(false) }
                 var showEndTimePicker by remember { mutableStateOf(false) }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Start Time", color = textColor, fontSize = 14.sp, fontFamily = HostGrotesk)
-                        Spacer(Modifier.height(4.dp))
-                        Button(
-                            onClick = { showStartTimePicker = true },
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = ButtonDefaults.buttonColors(containerColor = darkSurface),
-                            shape = RoundedCornerShape(12.dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        onClick = { showStartTimePicker = true },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(16.dp),
+                        color = darkSurface
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Text(formatTime(startTimeMinute), fontWeight = FontWeight.Bold, color = accentColor, fontFamily = SourceSerif4)
+                            Text(
+                                "Start time",
+                                color = textColor,
+                                fontSize = 12.sp,
+                                lineHeight = 16.sp,
+                                fontFamily = InstrumentSans,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                formatTime(startTimeMinute),
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 22.sp,
+                                lineHeight = 26.sp,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontFamily = Bricolage
+                            )
                         }
                     }
-                    Spacer(modifier = Modifier.width(16.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("End Time", color = textColor, fontSize = 14.sp, fontFamily = HostGrotesk)
-                        Spacer(Modifier.height(4.dp))
-                        Button(
-                            onClick = { showEndTimePicker = true },
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = ButtonDefaults.buttonColors(containerColor = darkSurface),
-                            shape = RoundedCornerShape(12.dp)
+                    Surface(
+                        onClick = { showEndTimePicker = true },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(16.dp),
+                        color = darkSurface
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Text(formatTime(endTimeMinute), fontWeight = FontWeight.Bold, color = accentColor, fontFamily = SourceSerif4)
+                            Text(
+                                "End time",
+                                color = textColor,
+                                fontSize = 12.sp,
+                                lineHeight = 16.sp,
+                                fontFamily = InstrumentSans,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                formatTime(endTimeMinute),
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 22.sp,
+                                lineHeight = 26.sp,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontFamily = Bricolage
+                            )
                         }
                     }
                 }
 
                 if (showStartTimePicker) {
                     CustomTimePickerDialog(
-                        title = "Select Global Start Time",
+                        title = "Select start time",
                         initialHour = startTimeMinute / 60,
                         initialMinute = startTimeMinute % 60,
                         onCancel = { showStartTimePicker = false },
@@ -765,7 +991,7 @@ fun EditRuleScreen(
                 }
                 if (showEndTimePicker) {
                     CustomTimePickerDialog(
-                        title = "Select Global End Time",
+                        title = "Select end time",
                         initialHour = endTimeMinute / 60,
                         initialMinute = endTimeMinute % 60,
                         onCancel = { showEndTimePicker = false },
@@ -776,35 +1002,37 @@ fun EditRuleScreen(
                     )
                 }
             } else {
-                val daysOfWeek = listOf(1 to "Monday", 2 to "Tuesday", 3 to "Wednesday", 4 to "Thursday", 5 to "Friday", 6 to "Saturday", 7 to "Sunday")
+                val daysOfWeek = listOf(1 to "Mon", 2 to "Tue", 3 to "Wed", 4 to "Thu", 5 to "Fri", 6 to "Sat", 7 to "Sun")
                 daysOfWeek.forEach { (dayInt, dayName) ->
                     if (activeDays.contains(dayInt)) {
                         val dayWindow = editorWindowFor(dayInt, customTimeWindows, startTimeMinute, endTimeMinute)
                         var showDayStartPicker by remember { mutableStateOf(false) }
                         var showDayEndPicker by remember { mutableStateOf(false) }
-                        Row(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text(dayName, color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), fontFamily = HostGrotesk)
+                        Row(modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text(dayName, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, fontSize = 14.sp, lineHeight = 18.sp, modifier = Modifier.weight(1f), fontFamily = InstrumentSans)
                             Button(
                                 onClick = { showDayStartPicker = true },
-                                colors = ButtonDefaults.buttonColors(containerColor = darkSurface),
-                                shape = RoundedCornerShape(8.dp),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                                colors = ButtonDefaults.buttonColors(containerColor = darkSurface, contentColor = MaterialTheme.colorScheme.onSurface),
+                                shape = RoundedCornerShape(99.dp),
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                                modifier = Modifier.height(34.dp)
                             ) {
-                                Text(formatTime(dayWindow.startTimeMinute), color = accentColor)
+                                Text(formatTime(dayWindow.startTimeMinute), color = MaterialTheme.colorScheme.onSurface, fontFamily = InstrumentSans, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, lineHeight = 16.sp)
                             }
-                            Text(" - ", color = Color.White, modifier = Modifier.padding(horizontal = 4.dp))
+                            Text("–", color = textColor, modifier = Modifier.padding(horizontal = 8.dp), fontSize = 13.sp, lineHeight = 16.sp)
                             Button(
                                 onClick = { showDayEndPicker = true },
-                                colors = ButtonDefaults.buttonColors(containerColor = darkSurface),
-                                shape = RoundedCornerShape(8.dp),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                                colors = ButtonDefaults.buttonColors(containerColor = darkSurface, contentColor = MaterialTheme.colorScheme.onSurface),
+                                shape = RoundedCornerShape(99.dp),
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                                modifier = Modifier.height(34.dp)
                             ) {
-                                Text(formatTime(dayWindow.endTimeMinute), color = accentColor)
+                                Text(formatTime(dayWindow.endTimeMinute), color = MaterialTheme.colorScheme.onSurface, fontFamily = InstrumentSans, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, lineHeight = 16.sp)
                             }
                         }
                         if (showDayStartPicker) {
                             CustomTimePickerDialog(
-                                title = "Select Start Time ($dayName)",
+                                title = "Select start time ($dayName)",
                                 initialHour = dayWindow.startTimeMinute / 60,
                                 initialMinute = dayWindow.startTimeMinute % 60,
                                 onCancel = { showDayStartPicker = false },
@@ -817,7 +1045,7 @@ fun EditRuleScreen(
                         }
                         if (showDayEndPicker) {
                             CustomTimePickerDialog(
-                                title = "Select End Time ($dayName)",
+                                title = "Select end time ($dayName)",
                                 initialHour = dayWindow.endTimeMinute / 60,
                                 initialMinute = dayWindow.endTimeMinute % 60,
                                 onCancel = { showDayEndPicker = false },
@@ -831,77 +1059,76 @@ fun EditRuleScreen(
                     }
                 }
             }
-
-            Spacer(Modifier.height(16.dp))
-            
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { ringAlarm = !ringAlarm }.padding(vertical = 8.dp)) {
-                Switch(
-                    checked = ringAlarm, 
-                    onCheckedChange = { ringAlarm = it },
-                    colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = accentColor, uncheckedThumbColor = Color.Gray, uncheckedTrackColor = darkSurface)
-                )
-                Spacer(Modifier.width(16.dp))
-                Column {
-                    Text("Ring alarm", fontFamily = HostGrotesk, fontWeight = FontWeight.Bold, color = Color.White, fontSize = 14.sp)
-                    Text("Triggers an alarm when a matching notification arrives.", fontFamily = HostGrotesk, color = textColor, fontSize = 12.sp)
-                }
+            }
             }
 
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { protectNotification = !protectNotification }.padding(vertical = 8.dp)) {
-                Switch(
-                    checked = protectNotification, 
-                    onCheckedChange = { protectNotification = it },
-                    colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = accentColor, uncheckedThumbColor = Color.Gray, uncheckedTrackColor = darkSurface)
-                )
-                Spacer(Modifier.width(16.dp))
-                Column {
-                    Text("Protect notification (stays until you acknowledge)", fontFamily = HostGrotesk, fontWeight = FontWeight.Bold, color = Color.White, fontSize = 14.sp)
-                    Text("Posts an un-swipeable copy that remains until acknowledged.", fontFamily = HostGrotesk, color = textColor, fontSize = 12.sp)
-                }
-            }
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surface
+            ) {
+                Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { ringAlarm = !ringAlarm }) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("Ring alarm", fontFamily = InstrumentSans, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, lineHeight = 19.sp)
+                            Text("Triggers an alarm on a match.", fontFamily = InstrumentSans, color = textColor, fontSize = 12.5.sp, lineHeight = 16.sp)
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Switch(checked = ringAlarm, onCheckedChange = { ringAlarm = it }, colors = switchColors)
+                    }
 
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { remindSchedule = !remindSchedule }.padding(vertical = 8.dp)) {
-                Checkbox(
-                    checked = remindSchedule, 
-                    onCheckedChange = { remindSchedule = it },
-                    colors = CheckboxDefaults.colors(checkedColor = accentColor, checkmarkColor = Color.Black, uncheckedColor = Color.White)
-                )
-                Spacer(Modifier.width(16.dp))
-                Column {
-                    Text("Remind when schedule starts/ends", fontFamily = HostGrotesk, fontWeight = FontWeight.Bold, color = Color.White, fontSize = 14.sp)
-                    Text("Triggers a soft alarm when the window opens/closes.", fontFamily = HostGrotesk, color = textColor, fontSize = 12.sp)
-                }
-            }
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { protectNotification = !protectNotification }) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("Protect notification", fontFamily = InstrumentSans, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, lineHeight = 19.sp)
+                            Text("Stays until you acknowledge it.", fontFamily = InstrumentSans, color = textColor, fontSize = 12.5.sp, lineHeight = 16.sp)
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Switch(checked = protectNotification, onCheckedChange = { protectNotification = it }, colors = switchColors)
+                    }
 
-            if (hasOutsideSchedule && targetPackage != "ANY") {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { muteOutsideSchedule = !muteOutsideSchedule }.padding(vertical = 8.dp)) {
-                    Checkbox(
-                        checked = muteOutsideSchedule, 
-                        onCheckedChange = { muteOutsideSchedule = it },
-                        colors = CheckboxDefaults.colors(checkedColor = accentColor, checkmarkColor = Color.Black, uncheckedColor = Color.White)
-                    )
-                    Spacer(Modifier.width(16.dp))
-                    Column {
-                        Text("Mute notifications outside schedule", fontFamily = HostGrotesk, fontWeight = FontWeight.Bold, color = Color.White, fontSize = 14.sp)
-                        Text("Silently deletes notifications outside the active window.", fontFamily = HostGrotesk, color = textColor, fontSize = 12.sp)
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { remindSchedule = !remindSchedule }) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("Remind when schedule starts/ends", fontFamily = InstrumentSans, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, lineHeight = 19.sp)
+                            Text("Soft alarm when the window opens or closes.", fontFamily = InstrumentSans, color = textColor, fontSize = 12.5.sp, lineHeight = 16.sp)
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Switch(checked = remindSchedule, onCheckedChange = { remindSchedule = it }, colors = switchColors)
+                    }
+
+                    if (ringAlarm || remindSchedule) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { setAutoStop(!autoStop) }) {
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text("Stop after 10 minutes", fontFamily = InstrumentSans, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, lineHeight = 19.sp)
+                                Text("Off: rings until you acknowledge it.", fontFamily = InstrumentSans, color = textColor, fontSize = 12.5.sp, lineHeight = 16.sp)
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Switch(checked = autoStop, onCheckedChange = setAutoStop, colors = switchColors)
+                        }
+                    }
+
+                    if (hasOutsideSchedule && targetPackage != "ANY") {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { setMuteOutsideSchedule(!muteOutsideSchedule) }) {
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text("Mute outside schedule", fontFamily = InstrumentSans, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, lineHeight = 19.sp)
+                                Text("Silently deletes notifications outside the window.", fontFamily = InstrumentSans, color = textColor, fontSize = 12.5.sp, lineHeight = 16.sp)
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Switch(checked = muteOutsideSchedule, onCheckedChange = setMuteOutsideSchedule, colors = switchColors)
+                        }
+                    }
+
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { vibrationOnly = !vibrationOnly }) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("Vibration only", fontFamily = InstrumentSans, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, lineHeight = 19.sp)
+                            Text("No alarm audio.", fontFamily = InstrumentSans, color = textColor, fontSize = 12.5.sp, lineHeight = 16.sp)
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Switch(checked = vibrationOnly, onCheckedChange = { vibrationOnly = it }, colors = switchColors)
                     }
                 }
             }
 
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { vibrationOnly = !vibrationOnly }.padding(vertical = 8.dp)) {
-                Switch(
-                    checked = vibrationOnly, 
-                    onCheckedChange = { vibrationOnly = it },
-                    colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = accentColor, uncheckedThumbColor = Color.Gray, uncheckedTrackColor = darkSurface)
-                )
-                Spacer(Modifier.width(16.dp))
-                Column {
-                    Text("Vibration Only Mode", fontFamily = HostGrotesk, fontWeight = FontWeight.Bold, color = Color.White, fontSize = 14.sp)
-                    Text("If enabled, audio alarms will not play.", fontFamily = HostGrotesk, color = textColor, fontSize = 12.sp)
-                }
-            }
-            
-            Spacer(Modifier.height(48.dp)) // Extra padding at the bottom so it's not hidden by the bottom bar
+            Spacer(Modifier.height(padding.calculateBottomPadding() + 16.dp))
         }
     }
 }
@@ -914,58 +1141,28 @@ fun NotificationPermissionDialog(
     onContinue: () -> Unit
 ) {
     val context = LocalContext.current
-    val accentColor = Color(0xFFD9FF0B)
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = Color(0xFF20201E),
-        title = {
-            Text(
-                "Enable Notifications for $appName",
-                fontFamily = SourceSerif4,
-                fontWeight = FontWeight.Bold,
-                color = Color.White
-            )
-        },
-        text = {
-            Text(
-                "For this rule to work, notifications for $appName must be enabled. If they're turned off, NotiVib won't receive them and this rule will never trigger.",
-                color = Color.White.copy(alpha = 0.8f),
-                fontFamily = HostGrotesk
-            )
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    try {
-                        val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                            .putExtra(Settings.EXTRA_APP_PACKAGE, targetPackage)
-                        context.startActivity(intent)
-                    } catch (e: Exception) {
-                        try {
-                            val fallbackIntent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
-                                .setData(Uri.parse("package:$targetPackage"))
-                            context.startActivity(fallbackIntent)
-                        } catch (e2: Exception) {
-                            android.widget.Toast.makeText(context, "Unable to open settings for $appName", android.widget.Toast.LENGTH_SHORT).show()
-                        }
-                    }
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = accentColor, contentColor = Color(0xFF20201E)),
-                shape = RoundedCornerShape(20.dp)
-            ) {
-                Text("Open $appName Settings", fontFamily = SourceSerif4, fontWeight = FontWeight.Bold)
+    VibConfirmDialog(
+        title = "Enable notifications for $appName",
+        body = "If they are turned off, NotiVib will not receive them and this rule will never trigger.",
+        primaryLabel = "Open $appName settings",
+        onPrimaryClick = {
+            try {
+                val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, targetPackage)
+                context.startActivity(intent)
+            } catch (e: Exception) {
+                try {
+                    val fallbackIntent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                        .setData(Uri.parse("package:$targetPackage"))
+                    context.startActivity(fallbackIntent)
+                } catch (e2: Exception) {
+                    android.widget.Toast.makeText(context, "Unable to open settings for $appName", android.widget.Toast.LENGTH_SHORT).show()
+                }
             }
         },
-        dismissButton = {
-            Button(
-                onClick = onContinue,
-                colors = ButtonDefaults.buttonColors(containerColor = Color.DarkGray, contentColor = Color.White),
-                shape = RoundedCornerShape(20.dp)
-            ) {
-                Text("Save Anyway", fontFamily = SourceSerif4, fontWeight = FontWeight.Bold)
-            }
-        }
+        secondaryLabel = "Save anyway",
+        onSecondaryClick = onContinue,
+        onDismissRequest = onDismiss
     )
 }
 
@@ -984,7 +1181,7 @@ fun TimePickerDialog(
         Surface(
             shape = RoundedCornerShape(24.dp),
             tonalElevation = 6.dp,
-            color = Color(0xFF161618)
+            color = MaterialTheme.colorScheme.surface
         ) {
             Column(
                 modifier = Modifier.padding(20.dp),
@@ -993,8 +1190,8 @@ fun TimePickerDialog(
                 Text(
                     modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
                     text = title,
-                    color = Color.White,
-                    fontFamily = HostGrotesk,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontFamily = InstrumentSans,
                     fontWeight = FontWeight.Bold,
                     fontSize = 16.sp
                 )
@@ -1014,8 +1211,8 @@ fun TimePickerDialog(
                     ) { 
                         Text(
                             text = "Cancel", 
-                            color = Color.White, 
-                            fontFamily = HostGrotesk, 
+                            color = MaterialTheme.colorScheme.onSurface, 
+                            fontFamily = InstrumentSans, 
                             fontWeight = FontWeight.Bold, 
                             fontSize = 14.sp
                         ) 
@@ -1028,8 +1225,8 @@ fun TimePickerDialog(
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)
                     ) { 
                         Text(
-                            text = "Select", 
-                            fontFamily = HostGrotesk, 
+                            text = "OK", 
+                            fontFamily = InstrumentSans, 
                             fontWeight = FontWeight.Bold, 
                             fontSize = 14.sp,
                             softWrap = false
@@ -1056,7 +1253,7 @@ fun CustomTimePickerDialog(
         initialMinute = startMinute,
         is24Hour = true
     )
-    var showKeyboardInput by remember { mutableStateOf(true) }
+    var showKeyboardInput by remember { mutableStateOf(false) }
 
     TimePickerDialog(
         title = title,
@@ -1091,21 +1288,21 @@ fun CustomTimePickerDialog(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun customTimePickerColors(): TimePickerColors {
-    val accentColor = Color(0xFFD9FF0B)
+    val accentColor = com.example.notivib.presentation.theme.VibLime
     return TimePickerDefaults.colors(
-        clockDialColor = Color(0xFF20201E),
+        clockDialColor = MaterialTheme.colorScheme.surface,
         clockDialSelectedContentColor = Color.Black,
-        clockDialUnselectedContentColor = Color.White,
+        clockDialUnselectedContentColor = MaterialTheme.colorScheme.onSurface,
         selectorColor = accentColor,
-        timeSelectorSelectedContainerColor = accentColor.copy(alpha = 0.2f),
-        timeSelectorUnselectedContainerColor = Color(0xFF20201E),
-        timeSelectorSelectedContentColor = accentColor,
-        timeSelectorUnselectedContentColor = Color.White,
+        timeSelectorSelectedContainerColor = accentColor,
+        timeSelectorUnselectedContainerColor = MaterialTheme.colorScheme.surface,
+        timeSelectorSelectedContentColor = Color.Black,
+        timeSelectorUnselectedContentColor = MaterialTheme.colorScheme.onSurface,
         periodSelectorBorderColor = Color.Transparent,
         periodSelectorSelectedContainerColor = accentColor.copy(alpha = 0.2f),
-        periodSelectorUnselectedContainerColor = Color(0xFF20201E),
+        periodSelectorUnselectedContainerColor = MaterialTheme.colorScheme.surface,
         periodSelectorSelectedContentColor = accentColor,
-        periodSelectorUnselectedContentColor = Color.White
+        periodSelectorUnselectedContentColor = MaterialTheme.colorScheme.onSurface
     )
 }
 
@@ -1186,9 +1383,14 @@ fun KeywordChipInputGroup(
     otherTitle: String = "",
     darkSurface: Color,
     accentColor: Color,
-    textColor: Color
+    textColor: Color,
+    isTrigger: Boolean = false
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
+    val isDark = LocalIsDarkTheme.current
+    val chipBg = if (isTrigger && !isDark) VibInkDark else darkSurface
+    val chipFg = if (isTrigger && !isDark) VibLime else MaterialTheme.colorScheme.onSurface
+    val chipIconFg = if (isTrigger && !isDark) VibLime else MaterialTheme.colorScheme.onSurfaceVariant
 
     val addKeyword: () -> Unit = {
         tryAddKeyword(textInput, keywords, otherKeywords, title, otherTitle, context) {
@@ -1199,104 +1401,98 @@ fun KeywordChipInputGroup(
     Column {
         Text(
             text = title,
-            color = Color.White,
-            fontFamily = HostGrotesk,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontFamily = InstrumentSans,
             fontWeight = FontWeight.Bold,
-            fontSize = 14.sp
+            fontSize = 13.sp,
+            lineHeight = 17.sp
         )
-        Spacer(Modifier.height(8.dp))
-        Row(
+        Spacer(Modifier.height(10.dp))
+        OutlinedTextField(
+            value = textInput,
+            onValueChange = onTextInputChange,
+            placeholder = { Text(placeholder, color = MaterialTheme.colorScheme.onSurfaceVariant, fontFamily = InstrumentSans, fontSize = 15.sp, lineHeight = 19.sp) },
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            OutlinedTextField(
-                value = textInput,
-                onValueChange = onTextInputChange,
-                placeholder = { Text(placeholder, color = Color.Gray, fontFamily = HostGrotesk) },
-                modifier = Modifier.weight(1f),
-                shape = RoundedCornerShape(12.dp),
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(
-                    imeAction = ImeAction.Done
-                ),
-                keyboardActions = KeyboardActions(
-                    onDone = { addKeyword() }
-                ),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = darkSurface,
-                    unfocusedContainerColor = darkSurface,
-                    focusedBorderColor = Color.Transparent,
-                    unfocusedBorderColor = Color.Transparent,
-                    focusedTextColor = accentColor,
-                    unfocusedTextColor = accentColor
-                )
+            shape = RoundedCornerShape(16.dp),
+            singleLine = true,
+            trailingIcon = {
+                IconButton(onClick = addKeyword) {
+                    Icon(
+                        imageVector = Icons.Outlined.Add,
+                        contentDescription = "Add Keyword",
+                        tint = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            },
+            keyboardOptions = KeyboardOptions(
+                imeAction = ImeAction.Done
+            ),
+            keyboardActions = KeyboardActions(
+                onDone = { addKeyword() }
+            ),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = darkSurface,
+                unfocusedContainerColor = darkSurface,
+                focusedBorderColor = Color.Transparent,
+                unfocusedBorderColor = Color.Transparent,
+                focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                unfocusedTextColor = MaterialTheme.colorScheme.onSurface
             )
-            Spacer(Modifier.width(8.dp))
-            IconButton(
-                onClick = addKeyword,
-                modifier = Modifier
-                    .size(50.dp)
-                    .background(darkSurface, RoundedCornerShape(12.dp))
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Add,
-                    contentDescription = "Add Keyword",
-                    tint = accentColor
-                )
-            }
-        }
-
-        if (helperText != null) {
-            Text(
-                text = helperText,
-                fontFamily = HostGrotesk,
-                color = textColor,
-                fontSize = 12.sp,
-                modifier = Modifier.padding(top = 4.dp)
-            )
-        }
+        )
 
         if (keywords.isNotEmpty()) {
             Spacer(Modifier.height(10.dp))
             com.example.notivib.presentation.components.SimpleFlowRow(
-                horizontalSpacing = 8.dp,
-                verticalSpacing = 8.dp
+                horizontalSpacing = 6.dp,
+                verticalSpacing = 6.dp
             ) {
                 keywords.forEach { kw ->
                     Surface(
-                        shape = RoundedCornerShape(50),
-                        color = Color(0xFF404040),
-                        contentColor = Color.White
+                        shape = RoundedCornerShape(99.dp),
+                        color = chipBg,
+                        contentColor = chipFg
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp)
+                            modifier = Modifier.padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp)
                         ) {
                             Text(
                                 text = kw,
-                                fontFamily = HostGrotesk,
-                                fontWeight = FontWeight.Medium,
-                                fontSize = 14.sp,
-                                color = accentColor
+                                fontFamily = InstrumentSans,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 13.sp,
+                                lineHeight = 16.sp,
+                                color = chipFg
                             )
-                            Spacer(Modifier.width(4.dp))
+                            Spacer(Modifier.width(6.dp))
                             Box(
                                 modifier = Modifier
-                                    .size(20.dp)
+                                    .size(16.dp)
                                     .clickable { keywords.remove(kw) },
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     imageVector = Icons.Outlined.Close,
                                     contentDescription = "Remove",
-                                    tint = Color.White.copy(alpha = 0.7f),
-                                    modifier = Modifier.size(14.dp)
+                                    tint = chipIconFg,
+                                    modifier = Modifier.size(13.dp)
                                 )
                             }
                         }
                     }
                 }
             }
+        }
+
+        if (helperText != null) {
+            Text(
+                text = helperText,
+                fontFamily = InstrumentSans,
+                color = textColor,
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
+                modifier = Modifier.padding(top = 10.dp)
+            )
         }
     }
 }

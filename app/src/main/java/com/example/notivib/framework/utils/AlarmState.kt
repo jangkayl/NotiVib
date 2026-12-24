@@ -18,7 +18,13 @@ data class AlarmEntry(
     val keyword: String,
     val ruleName: String,
     val ruleId: String?,
-    val mode: Int
+    val mode: Int,
+    val packageName: String = "",
+    val messageText: String = "",
+    val messageSender: String = "",
+    val boundaryMinute: Int? = null,
+    val endMinute: Int? = null,
+    val ruleKeywords: String = ""
 )
 
 /** What is ringing right now: the first alarm, how many more matched while it rang, and when it gives up. */
@@ -26,9 +32,10 @@ data class AlarmSnapshot(
     val primary: AlarmEntry,
     val moreCount: Int,
     val startedAt: Long,
-    val vibrationOnly: Boolean
+    val vibrationOnly: Boolean,
+    val autoStop: Boolean = false
 ) {
-    val expiresAt: Long get() = startedAt + ALARM_AUTO_STOP_MILLIS
+    val expiresAt: Long get() = if (autoStop) startedAt + ALARM_AUTO_STOP_MILLIS else Long.MAX_VALUE
 }
 
 enum class StartAction { START_NEW, APPEND, RETRY_REMINDER }
@@ -80,22 +87,49 @@ fun planAlarmOutput(vibrationOnly: Boolean, inCall: Boolean, toneAvailable: Bool
 }
 
 fun alarmTitle(mode: Int): String = when (mode) {
-    ActiveAlarmService.MODE_SCHEDULE_START -> "Schedule Started!"
-    ActiveAlarmService.MODE_SCHEDULE_END -> "Schedule Ended!"
-    ActiveAlarmService.MODE_SCHEDULE_START_FOLLOWUP -> "Follow-up: Schedule Started"
-    ActiveAlarmService.MODE_SCHEDULE_END_FOLLOWUP -> "Follow-up: Schedule Ended"
-    else -> "NotiVib Alarm Active!"
+    ActiveAlarmService.MODE_SCHEDULE_START -> "Schedule started"
+    ActiveAlarmService.MODE_SCHEDULE_END -> "Schedule ended"
+    ActiveAlarmService.MODE_SCHEDULE_START_FOLLOWUP -> "Confirm the schedule start"
+    ActiveAlarmService.MODE_SCHEDULE_END_FOLLOWUP -> "Confirm the schedule end"
+    else -> "NotiVib alarm"
 }
 
 fun alarmText(entry: AlarmEntry, moreCount: Int): String {
+    val app = entry.appName
+    val rule = if (entry.ruleName.isNotBlank()) " for ${entry.ruleName}" else ""
     val base = when (entry.mode) {
-        ActiveAlarmService.MODE_SCHEDULE_START, ActiveAlarmService.MODE_SCHEDULE_START_FOLLOWUP ->
-            "${entry.appName} interception is now active."
-        ActiveAlarmService.MODE_SCHEDULE_END, ActiveAlarmService.MODE_SCHEDULE_END_FOLLOWUP ->
-            "${entry.appName} interception has ended."
-        else -> "Matched: ${entry.appName} - ${entry.keyword.replace("|||", ", ")}"
+        ActiveAlarmService.MODE_SCHEDULE_START -> "Now watching $app$rule."
+        ActiveAlarmService.MODE_SCHEDULE_END -> "Stopped watching $app$rule."
+        ActiveAlarmService.MODE_SCHEDULE_START_FOLLOWUP,
+        ActiveAlarmService.MODE_SCHEDULE_END_FOLLOWUP -> "Open and solve the puzzle to stop the alarm."
+        else -> entry.keyword.replace("|||", ", ").let {
+            if (it.isBlank() || it == "Any") "A notification from $app matched your rule." else "Matched in $app: $it"
+        }
     }
-    return if (moreCount > 0) "$base  +$moreCount more" else base
+    return if (moreCount > 0) "$base · +$moreCount more" else base
+}
+
+fun shadeAlarmTitle(entry: AlarmEntry): String =
+    if (entry.mode == ActiveAlarmService.MODE_INTERCEPT) {
+        if (entry.ruleName.isNotBlank()) "${entry.appName} · ${entry.ruleName}" else entry.appName
+    } else {
+        alarmTitle(entry.mode)
+    }
+
+fun shadeAlarmText(entry: AlarmEntry, moreCount: Int): String =
+    if (entry.mode == ActiveAlarmService.MODE_INTERCEPT && entry.messageText.isNotBlank()) {
+        if (moreCount > 0) "${entry.messageText} · +$moreCount more" else entry.messageText
+    } else {
+        alarmText(entry, moreCount)
+    }
+
+/** What was missed: the message for an intercepted alarm, otherwise which schedule boundary. */
+fun missedAlarmText(entry: AlarmEntry, moreCount: Int): String {
+    val isIntercept = entry.mode == ActiveAlarmService.MODE_INTERCEPT
+    val what = if (isIntercept) shadeAlarmTitle(entry) else alarmTitle(entry.mode)
+    val detail = if (isIntercept) entry.messageText else entry.ruleName
+    val base = if (detail.isBlank()) what else "$what: $detail"
+    return if (moreCount > 0) "$base · +$moreCount more" else base
 }
 
 /** Process-wide view of the ringing alarm; null means nothing is ringing. Shared by the service and the alarm screen. */
@@ -106,12 +140,18 @@ object AlarmState {
 
     val isRunning: Boolean get() = current.value != null
 
-    fun begin(entry: AlarmEntry, vibrationOnly: Boolean, now: Long) {
-        current.value = AlarmSnapshot(entry, moreCount = 0, startedAt = now, vibrationOnly = vibrationOnly)
+    fun begin(entry: AlarmEntry, vibrationOnly: Boolean, now: Long, autoStop: Boolean = false) {
+        current.value = AlarmSnapshot(entry, moreCount = 0, startedAt = now, vibrationOnly = vibrationOnly, autoStop = autoStop)
     }
 
-    fun addMore(vibrationOnly: Boolean) {
-        current.update { it?.copy(moreCount = it.moreCount + 1, vibrationOnly = it.vibrationOnly && vibrationOnly) }
+    fun addMore(vibrationOnly: Boolean, autoStop: Boolean = false) {
+        current.update {
+            it?.copy(
+                moreCount = it.moreCount + 1,
+                vibrationOnly = it.vibrationOnly && vibrationOnly,
+                autoStop = it.autoStop && autoStop
+            )
+        }
     }
 
     fun clear(): AlarmSnapshot? = current.getAndUpdate { null }

@@ -64,7 +64,7 @@ class AlarmStateTest {
     @Test
     fun alarmScreenClosesWhenNothingRingingOrExpired() {
         assertTrue(shouldCloseAlarmScreen(null, 5L))
-        AlarmState.begin(entry, false, now = 1000L)
+        AlarmState.begin(entry, false, now = 1000L, autoStop = true)
         val snap = AlarmState.snapshot.value!!
         assertFalse(shouldCloseAlarmScreen(snap, 1000L))
         assertFalse(shouldCloseAlarmScreen(snap, 1000L + ALARM_AUTO_STOP_MILLIS - 1))
@@ -78,6 +78,22 @@ class AlarmStateTest {
         AlarmState.begin(entry, false, now = 1000L)
         AlarmState.clear()
         assertTrue(shouldCloseAlarmScreen(AlarmState.snapshot.value, 1001L))
+    }
+
+    @Test
+    fun alarmWithoutAutoStopNeverExpires() {
+        AlarmState.begin(entry, false, now = 1000L)
+        val snap = AlarmState.snapshot.value!!
+        assertFalse(shouldCloseAlarmScreen(snap, 1000L + 24 * 60 * 60_000L))
+    }
+
+    @Test
+    fun aLaterMatchThatMustBeAcknowledgedCancelsAutoStop() {
+        AlarmState.begin(entry, false, now = 1000L, autoStop = true)
+        AlarmState.addMore(false, autoStop = false)
+        assertFalse(AlarmState.snapshot.value!!.autoStop)
+        AlarmState.addMore(false, autoStop = true)
+        assertFalse(AlarmState.snapshot.value!!.autoStop)
     }
 
     @Test
@@ -117,12 +133,12 @@ class AlarmStateTest {
 
     @Test
     fun notificationText() {
-        assertEquals("NotiVib Alarm Active!", alarmTitle(ActiveAlarmService.MODE_INTERCEPT))
-        assertEquals("Follow-up: Schedule Ended", alarmTitle(ActiveAlarmService.MODE_SCHEDULE_END_FOLLOWUP))
-        assertEquals("Matched: Slack - a, b", alarmText(entry.copy(keyword = "a|||b"), 0))
-        assertEquals("Matched: Slack - urgent  +2 more", alarmText(entry, 2))
+        assertEquals("NotiVib alarm", alarmTitle(ActiveAlarmService.MODE_INTERCEPT))
+        assertEquals("Confirm the schedule end", alarmTitle(ActiveAlarmService.MODE_SCHEDULE_END_FOLLOWUP))
+        assertEquals("Matched in Slack: a, b", alarmText(entry.copy(keyword = "a|||b"), 0))
+        assertEquals("Matched in Slack: urgent · +2 more", alarmText(entry, 2))
         assertEquals(
-            "Slack interception has ended.",
+            "Stopped watching Slack" + (if (entry.ruleName.isNotBlank()) " for ${entry.ruleName}." else "."),
             alarmText(entry.copy(mode = ActiveAlarmService.MODE_SCHEDULE_END), 0)
         )
     }

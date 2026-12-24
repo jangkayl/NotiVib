@@ -63,7 +63,7 @@ app/src/main/java/com/example/notivib/
 ├── presentation/
 │   ├── rules_list/     RulesListScreen, EditRuleScreen, NotificationLogScreen, RulesListViewModel
 │   ├── settings/       SettingsScreen
-│   ├── alarm/          AlarmActivity
+│   ├── alarm/          AlarmActivity, AlarmContent, follow-up puzzles
 │   ├── navigation/     AppNavigation
 │   └── theme/          Color, Theme, Type, icons/
 ├── di/                 AppModule (Hilt DI)
@@ -93,7 +93,8 @@ data class AlarmRule(
     val ignoredKeywords: String,     // Keywords to skip ("|||"-delimited; legacy comma lists still parse)
     val ringAlarm: Boolean,          // Ring the alarm on match (default true)
     val protectNotification: Boolean, // Keep a protected copy until acknowledged (default false)
-    val matchWholeWord: Boolean      // Keywords must match whole words (default false)
+    val matchWholeWord: Boolean,     // Keywords must match whole words (default false)
+    val autoStop: Boolean            // Alarm gives up after 10 minutes (default false)
 )
 ```
 

@@ -70,7 +70,7 @@ class ScheduleReceiver : BroadcastReceiver() {
         if (context.packageName !in NotificationManagerCompat.getEnabledListenerPackages(context)) return
         if (!listenerDownTooLong(InterceptorService.isConnected, InterceptorService.downSinceElapsed, SystemClock.elapsedRealtime())) return
         ReminderDiagnostics.log(context, "[Engine Diagnostic] Notification listener is not connected — warning the user")
-        EngineForegroundService.showInterruptedBanner(context, "Notification monitoring is not connected. Tap restart.")
+        EngineForegroundService.showInterruptedBanner(context)
     }
 
     companion object {

@@ -4,8 +4,12 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import com.example.notivib.framework.receiver.ScheduleReceiver
+import com.example.notivib.framework.utils.EngineState
 import com.example.notivib.presentation.navigation.AppNavigation
 import com.example.notivib.presentation.theme.NotiVibTheme
 import dagger.hilt.android.AndroidEntryPoint
@@ -22,7 +26,14 @@ class MainActivity : ComponentActivity() {
         // On recreation the original intent is still attached; reading it again would re-navigate.
         if (savedInstanceState == null) navTarget.value = intent?.getStringExtra(EXTRA_DESTINATION)
         setContent {
-            NotiVibTheme {
+            val initialMode = EngineState.getThemeMode(this)
+            val themeMode by EngineState.themeModeFlow.collectAsState()
+            val darkTheme = when (themeMode ?: initialMode) {
+                EngineState.THEME_LIGHT -> false
+                EngineState.THEME_DARK -> true
+                else -> isSystemInDarkTheme()
+            }
+            NotiVibTheme(darkTheme = darkTheme) {
                 AppNavigation(
                     navTarget = navTarget.value,
                     onClearNavTarget = { navTarget.value = null }

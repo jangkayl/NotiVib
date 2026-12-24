@@ -25,8 +25,8 @@ import com.example.notivib.framework.utils.AlarmSnapshot
 import com.example.notivib.framework.utils.AlarmState
 import com.example.notivib.framework.utils.ReminderDiagnostics
 import com.example.notivib.framework.utils.StartAction
-import com.example.notivib.framework.utils.alarmText
-import com.example.notivib.framework.utils.alarmTitle
+import com.example.notivib.framework.utils.shadeAlarmText
+import com.example.notivib.framework.utils.shadeAlarmTitle
 import com.example.notivib.framework.utils.decideStart
 import com.example.notivib.framework.utils.isCallAudioMode
 import com.example.notivib.framework.utils.isFollowUpMode
@@ -43,8 +43,12 @@ class ActiveAlarmService : Service() {
         const val ACTION_START = "ACTION_START"
         const val ACTION_STOP = "ACTION_STOP"
         const val ACTION_FALLBACK_EXPIRED = "ACTION_FALLBACK_EXPIRED"
+        const val ACTION_SCREEN_SHOWN = "ACTION_SCREEN_SHOWN"
+        const val ACTION_SCREEN_LEFT = "ACTION_SCREEN_LEFT"
         private const val CHANNEL_ID = "alarm_channel"
         private const val NOTIFICATION_ID = 1001
+        private const val QUIET_CHANNEL_ID = "alarm_on_screen_channel"
+        private const val QUIET_NOTIFICATION_ID = 1004
         const val EXTRA_ALARM_MODE = "ALARM_MODE"
         const val MODE_INTERCEPT = 0
         const val MODE_SCHEDULE_START = 1
@@ -59,6 +63,9 @@ class ActiveAlarmService : Service() {
 
     // Whether this service instance is the one ringing. AlarmState alone can also describe a fallback-notification alarm.
     private var ringing = false
+
+    // While the alarm screen is up the notification is quiet, so its banner does not cover the screen.
+    private var screenShown = false
 
     private val autoStop = Runnable { onAutoStop() }
 
@@ -99,6 +106,11 @@ class ActiveAlarmService : Service() {
                 if (!ringing) stopSelfResult(startId)
                 START_NOT_STICKY
             }
+            ACTION_SCREEN_SHOWN, ACTION_SCREEN_LEFT -> {
+                showNotificationFor(intent.action == ACTION_SCREEN_SHOWN)
+                if (!ringing) stopSelfResult(startId)
+                START_NOT_STICKY
+            }
             else -> {
                 if (!ringing) stopSelfResult(startId)
                 START_NOT_STICKY
@@ -112,15 +124,23 @@ class ActiveAlarmService : Service() {
             keyword = intent.getStringExtra("KEYWORD") ?: "a keyword",
             ruleName = intent.getStringExtra("RULE_NAME") ?: "",
             ruleId = intent.getStringExtra("RULE_ID"),
-            mode = intent.getIntExtra(EXTRA_ALARM_MODE, MODE_INTERCEPT)
+            mode = intent.getIntExtra(EXTRA_ALARM_MODE, MODE_INTERCEPT),
+            packageName = intent.getStringExtra("PACKAGE_NAME") ?: "",
+            messageText = intent.getStringExtra("MESSAGE_TEXT") ?: "",
+            messageSender = intent.getStringExtra("MESSAGE_SENDER") ?: "",
+            boundaryMinute = if (intent.hasExtra("BOUNDARY_MINUTE")) intent.getIntExtra("BOUNDARY_MINUTE", -1).takeIf { it >= 0 } else null,
+            endMinute = if (intent.hasExtra("END_MINUTE")) intent.getIntExtra("END_MINUTE", -1).takeIf { it >= 0 } else null,
+            ruleKeywords = intent.getStringExtra("RULE_KEYWORDS") ?: ""
         )
         val vibrationOnly = intent.getBooleanExtra("VIBRATION_ONLY", false)
+        val stopsItself = intent.getBooleanExtra("AUTO_STOP", false)
 
         when (decideStart(ringing, entry.mode)) {
-            StartAction.START_NEW -> startNew(entry, vibrationOnly, startId)
+            StartAction.START_NEW -> startNew(entry, vibrationOnly, stopsItself, startId)
             StartAction.APPEND -> {
                 val before = AlarmState.snapshot.value
-                AlarmState.addMore(vibrationOnly)
+                AlarmState.addMore(vibrationOnly, stopsItself)
+                if (!stopsItself) handler.removeCallbacks(autoStop)
                 AlarmState.snapshot.value?.let { notify(buildNotification(it)) }
                 if (before != null && shouldUpgradeToTone(before.vibrationOnly, vibrationOnly)) startTone()
             }
@@ -128,8 +148,8 @@ class ActiveAlarmService : Service() {
         }
     }
 
-    private fun startNew(entry: AlarmEntry, vibrationOnly: Boolean, startId: Int) {
-        AlarmState.begin(entry, vibrationOnly, System.currentTimeMillis())
+    private fun startNew(entry: AlarmEntry, vibrationOnly: Boolean, stopsItself: Boolean, startId: Int) {
+        AlarmState.begin(entry, vibrationOnly, System.currentTimeMillis(), stopsItself)
         val snapshot = AlarmState.snapshot.value ?: return
         try {
             startForeground(NOTIFICATION_ID, buildNotification(snapshot))
@@ -137,15 +157,16 @@ class ActiveAlarmService : Service() {
             // Refused on a redelivered start (Android 12+ background limits): fall back to a plain notification.
             AlarmState.clear()
             ReminderDiagnostics.log(this, "[Alarm] Could not start foreground alarm, using fallback notification: ${e.message}")
-            AlarmFallbackNotifier.postAlarm(this, entry, vibrationOnly)
+            AlarmFallbackNotifier.postAlarm(this, entry, vibrationOnly, stopsItself)
             stopSelfResult(startId)
             return
         }
         ringing = true
+        screenShown = false
         AlarmFallbackNotifier.cancelAlarm(this)
         startAlarm(vibrationOnly)
         handler.removeCallbacks(autoStop)
-        handler.postDelayed(autoStop, ALARM_AUTO_STOP_MILLIS)
+        if (stopsItself) handler.postDelayed(autoStop, ALARM_AUTO_STOP_MILLIS)
         try {
             startActivity(
                 Intent(this, AlarmActivity::class.java).apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK }
@@ -233,9 +254,23 @@ class ActiveAlarmService : Service() {
         if (startId != null) stopSelfResult(startId) else stopSelf()
     }
 
+    // A different id makes the system cancel the previous notification, which also takes down its banner.
+    private fun showNotificationFor(shown: Boolean) {
+        if (!ringing || shown == screenShown) return
+        val snapshot = AlarmState.snapshot.value ?: return
+        screenShown = shown
+        try {
+            startForeground(notificationId(), buildNotification(snapshot))
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+    }
+
+    private fun notificationId() = if (screenShown) QUIET_NOTIFICATION_ID else NOTIFICATION_ID
+
     private fun notify(notification: Notification) {
         try {
-            getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION_ID, notification)
+            getSystemService(NotificationManager::class.java)?.notify(notificationId(), notification)
         } catch (e: Exception) {
             e.printStackTrace()
         }
@@ -245,15 +280,17 @@ class ActiveAlarmService : Service() {
         val entry = snapshot.primary
         val screen = AlarmFallbackNotifier.alarmScreenPendingIntent(this)
 
-        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-            .setContentTitle(alarmTitle(entry.mode))
-            .setContentText(alarmText(entry, snapshot.moreCount))
-            .setPriority(NotificationCompat.PRIORITY_MAX)
+        val builder = NotificationCompat.Builder(this, if (screenShown) QUIET_CHANNEL_ID else CHANNEL_ID)
+            .setSmallIcon(com.example.notivib.R.drawable.ic_stat_vib)
+            .setLargeIcon(com.example.notivib.presentation.components.vib.VibNotificationBitmap.render(this, com.example.notivib.presentation.components.vib.VibMood.ALERT))
+            .setContentTitle(shadeAlarmTitle(entry))
+            .setContentText(shadeAlarmText(entry, snapshot.moreCount))
+            .setPriority(if (screenShown) NotificationCompat.PRIORITY_LOW else NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setOngoing(true)
             .setContentIntent(screen)
-            .setFullScreenIntent(screen, true)
+
+        if (!screenShown) builder.setFullScreenIntent(screen, true)
 
         if (isFollowUpMode(entry.mode)) {
             builder.addAction(android.R.drawable.ic_menu_view, "OPEN", screen)
@@ -340,6 +377,9 @@ class ActiveAlarmService : Service() {
             }
             val manager = getSystemService(NotificationManager::class.java)
             manager.createNotificationChannel(channel)
+            manager.createNotificationChannel(
+                NotificationChannel(QUIET_CHANNEL_ID, "Alarm on screen", NotificationManager.IMPORTANCE_LOW)
+            )
         }
     }
 
