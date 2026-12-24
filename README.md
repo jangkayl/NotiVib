@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="https://notivib.vercel.app"><img src="download/banner.png" width="100%" alt="NotiVib: important pings, loud enough to notice. Three alarm screens starring Vib: On duty, Urgent, and a follow-up puzzle."></a>
+  <a href="https://notivib.vercel.app"><img src="download/banner.png" width="100%" alt="NotiVib: important pings, loud enough to notice. Three alarm screens starring Vib: On duty, Urgent, and Off duty."></a>
 </p>
 
 <p align="center">
