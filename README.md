@@ -1,4 +1,12 @@
-<p align="center"><img src="download/icon.svg" width="128" alt="NotiVib icon: Vib peeking under the word notivib"></p>
+<p align="center">
+  <a href="https://notivib.vercel.app"><img src="download/banner.png" width="100%" alt="NotiVib: important pings, loud enough to notice. Three alarm screens starring Vib: On duty, Urgent, and a follow-up puzzle."></a>
+</p>
+
+<p align="center">
+  <a href="https://notivib.vercel.app"><b>Website</b></a> ·
+  <a href="https://notivib.vercel.app/setup.html"><b>Setup guide</b></a> ·
+  <a href="https://github.com/jangkayl/NotiVib/releases/latest"><b>Download the APK</b></a>
+</p>
 
 # NotiVib
 
@@ -68,47 +76,15 @@ More detail: [Technical Specification](Technical_Specification.md) and [UI/UX De
 
 ## 📥 Download & Installation
 
-You can install NotiVib directly on your Android device or build it from source.
+1. On your Android phone, open the [latest release](https://github.com/jangkayl/NotiVib/releases/latest) and save the APK under **Assets**.
+2. Follow the **[setup guide](https://notivib.vercel.app/setup.html)**. It walks you through installing, permissions and your first rule, with screenshots.
 
-### Option 1: Direct APK Download
-Download the latest APK directly from our official Google Drive folder:
-👉 **[Download NotiVib APK here](https://drive.google.com/drive/folders/1MkSZoYEB-yaJ9XSat125DIVbM10n1UHB?usp=sharing)**
+The app is not on Google Play, so Play Protect may block the install. The guide shows how to pause it for this APK and switch it back on afterwards. Only do that for the APK from this repository's releases.
 
-### Option 2: Build from Source
+### Build from source
 1. Clone the repository.
-2. Open in Android Studio Iguana (or newer).
-3. Let Gradle sync and resolve Dagger Hilt dependencies (`ksp` plugin).
-4. Build the APK via `./gradlew assembleDebug` or click the green **Run** arrow.
-5. *Note: The app requires a physical device or an emulator with Google Play Services to simulate real incoming notifications.*
-
----
-
-## 🛡️ Setup & Bypassing Google Play Protect
-
-Because NotiVib is an aggressive system-level interceptor that you are side-loading outside of the Google Play Store, Android's Play Protect will flag it as an "Unsafe App". This is expected behavior for custom background services. 
-
-To successfully install the app, follow these steps to temporarily disable Play Protect:
-
-1. Open the **Google Play Store** app on your device.
-2. Tap your profile icon in the top right and select **Play Protect**.
-3. Tap the **Settings (gear icon)** in the top right corner.
-4. Toggle off **Scan apps with Play Protect** (and tap **Turn off** to confirm).
-5. Install the NotiVib APK. 
-6. Once installed, grant the permissions the onboarding screen asks for; Settings shows cards for any that are still missing (overlay, full-screen alarms, battery).
-
-*(Images demonstrating the bypass process)*
-
-![Example Installation Error](download/0.jpg)
-*If you see an "App not installed" or "Blocked by Play Protect" error like this, you must disable the protection first.*
-
-![Step 1](download/1.jpg)
-*Step 1: Open the Google Play Store, tap your profile picture, and navigate to the **Play Protect** menu.*
-
-![Step 2](download/2.jpg)
-*Step 2: Tap the **Settings (gear icon)** located in the top right corner of the Play Protect screen.*
-
-![Step 3](download/3.jpg)
-*Step 3: Toggle off **Scan apps with Play Protect**. You can now successfully install the APK!*
+2. Open it in Android Studio and let Gradle sync.
+3. Run `./gradlew assembleDebug`, or click **Run**.
 
 ---
 
