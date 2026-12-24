@@ -18,7 +18,8 @@ The application strictly adheres to **Clean Architecture** combined with **MVVM*
   - `SettingsScreen` — Engine toggle, persistent notification toggle, permission management
   - `NotificationLogScreen` — Intercepted notification history and system logs
   - `ProtectedNoticesScreen` — Dedicated in-app inbox displaying protected notifications with full unclipped text, direct app launching, and individual or bulk acknowledgment
-  - `AlarmActivity` — Full-screen alarm display
+  - `AlarmActivity` — Full-screen alarm display (not exported; launched only by `ActiveAlarmService`)
+  - Backup: rules (`rules_prefs`) are backed up; notification logs, protected notices and engine/reminder SharedPreferences are excluded from cloud backup and device transfer via `backup_rules.xml` / `data_extraction_rules.xml`
   - `PermissionsScreen` — Onboarding flow for required permissions
 
 ### 2. Domain Layer
