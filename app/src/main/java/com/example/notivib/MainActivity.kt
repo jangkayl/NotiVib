@@ -19,7 +19,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        navTarget.value = intent?.getStringExtra(EXTRA_DESTINATION)
+        // On recreation the original intent is still attached; reading it again would re-navigate.
+        if (savedInstanceState == null) navTarget.value = intent?.getStringExtra(EXTRA_DESTINATION)
         setContent {
             NotiVibTheme {
                 AppNavigation(

@@ -29,6 +29,9 @@ import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,30 +48,47 @@ import com.example.notivib.domain.model.AlarmRule
 import com.example.notivib.presentation.theme.SourceSerif4
 import com.example.notivib.presentation.theme.HostGrotesk
 
+private val chipListSaver = listSaver<SnapshotStateList<String>, String>(
+    save = { it.toList() },
+    restore = { it.toMutableStateList() }
+)
+
+private val daysSaver = Saver<Set<Int>, List<Int>>(save = { it.sorted() }, restore = { it.toSet() })
+
+private val windowsSaver = Saver<Map<Int, com.example.notivib.domain.model.TimeWindow>, List<Int>>(
+    save = { encodeWindows(it) },
+    restore = { decodeWindows(it) }
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EditRuleScreen(
     rule: AlarmRule?,
+    isNew: Boolean = rule == null,
+    leaveRequest: Int = 0,
+    onLeaveCancelled: () -> Unit = {},
     onNavigateBack: () -> Unit,
     viewModel: RulesListViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
-    var ruleName by remember { mutableStateOf(rule?.ruleName ?: "") }
-    val keywordChips = remember {
+    val isPasted = isNew && rule != null
+    var ruleName by rememberSaveable { mutableStateOf(rule?.ruleName ?: "") }
+    val keywordChips = rememberSaveable(saver = chipListSaver) {
         mutableStateListOf<String>().apply {
             addAll(com.example.notivib.domain.model.parseKeywords(rule?.keyword ?: ""))
         }
     }
-    var interceptAll by remember { mutableStateOf(rule == null || rule.keyword.isBlank()) }
-    var targetPackage by remember { mutableStateOf(rule?.targetPackage ?: "ANY") }
-    var activeDays by remember { mutableStateOf(rule?.activeDays ?: setOf(1, 2, 3, 4, 5, 6, 7)) }
+    var interceptAll by rememberSaveable { mutableStateOf(rule == null || rule.keyword.isBlank()) }
+    var targetPackage by rememberSaveable { mutableStateOf(rule?.targetPackage ?: "ANY") }
+    var activeDays by rememberSaveable(stateSaver = daysSaver) { mutableStateOf(rule?.activeDays ?: setOf(1, 2, 3, 4, 5, 6, 7)) }
 
-    var vibrationOnly by remember { mutableStateOf(rule?.vibrationOnly ?: false) }
-    var muteOutsideSchedule by remember { mutableStateOf(rule?.muteOutsideSchedule ?: false) }
-    var remindSchedule by remember { mutableStateOf(rule?.remindSchedule ?: false) }
-    var ringAlarm by remember { mutableStateOf(rule?.ringAlarm ?: true) }
-    var protectNotification by remember { mutableStateOf(rule?.protectNotification ?: false) }
-    val ignoredKeywordChips = remember {
+    var vibrationOnly by rememberSaveable { mutableStateOf(rule?.vibrationOnly ?: false) }
+    var muteOutsideSchedule by rememberSaveable { mutableStateOf(rule?.muteOutsideSchedule ?: false) }
+    var remindSchedule by rememberSaveable { mutableStateOf(rule?.remindSchedule ?: false) }
+    var ringAlarm by rememberSaveable { mutableStateOf(rule?.ringAlarm ?: true) }
+    var protectNotification by rememberSaveable { mutableStateOf(rule?.protectNotification ?: false) }
+    var matchWholeWord by rememberSaveable { mutableStateOf(rule?.matchWholeWord ?: false) }
+    val ignoredKeywordChips = rememberSaveable(saver = chipListSaver) {
         mutableStateListOf<String>().apply {
             val triggerParsed = com.example.notivib.domain.model.parseKeywords(rule?.keyword ?: "").map { it.lowercase() }
             val ignoredParsed = com.example.notivib.domain.model.parseKeywords(rule?.ignoredKeywords ?: "")
@@ -77,28 +97,28 @@ fun EditRuleScreen(
         }
     }
 
-    var triggerInputText by remember { mutableStateOf("") }
-    var ignoredInputText by remember { mutableStateOf("") }
+    var triggerInputText by rememberSaveable { mutableStateOf("") }
+    var ignoredInputText by rememberSaveable { mutableStateOf("") }
 
-    var hasCustomTimeWindows by remember { mutableStateOf(rule?.hasCustomTimeWindows ?: false) }
-    var customTimeWindows by remember {
+    var hasCustomTimeWindows by rememberSaveable { mutableStateOf(rule?.hasCustomTimeWindows ?: false) }
+    var customTimeWindows by rememberSaveable(stateSaver = windowsSaver) {
         mutableStateOf(rule?.customTimeWindows ?: emptyMap<Int, com.example.notivib.domain.model.TimeWindow>())
     }
-    var startTimeMinute by remember { mutableStateOf(rule?.startTimeMinute ?: 0) }
-    var endTimeMinute by remember { mutableStateOf(rule?.endTimeMinute ?: 1439) }
+    var startTimeMinute by rememberSaveable { mutableStateOf(rule?.startTimeMinute ?: 0) }
+    var endTimeMinute by rememberSaveable { mutableStateOf(rule?.endTimeMinute ?: 1439) }
 
     val outsideScheduleMinutes = remember(activeDays, hasCustomTimeWindows, startTimeMinute, endTimeMinute, customTimeWindows) {
         calculateOutsideScheduleMinutes(activeDays, hasCustomTimeWindows, startTimeMinute, endTimeMinute, customTimeWindows)
     }
     val hasOutsideSchedule = outsideScheduleMinutes >= 30
 
-    LaunchedEffect(hasOutsideSchedule) {
-        if (!hasOutsideSchedule) {
+    LaunchedEffect(hasOutsideSchedule, targetPackage) {
+        if (!hasOutsideSchedule || targetPackage == "ANY") {
             muteOutsideSchedule = false
         }
     }
 
-    var appName by remember { 
+    var appName by rememberSaveable { 
         mutableStateOf(
             if (rule == null || rule.targetPackage == "ANY") "Any App"
             else {
@@ -130,16 +150,17 @@ fun EditRuleScreen(
     val currentKeywordString = com.example.notivib.domain.model.joinKeywords(keywordChips)
     val currentIgnoredString = com.example.notivib.domain.model.joinKeywords(ignoredKeywordChips)
     val effectiveKeywordChips: List<String> = if (interceptAll) emptyList() else keywordChips
-    val effectiveIgnoredKeywordChips: List<String> = if (interceptAll) emptyList() else ignoredKeywordChips
+    val effectiveIgnoredKeywordChips: List<String> = ignoredKeywordChips
     val initialInterceptAll = rule == null || rule.keyword.isBlank()
 
     val hasUnsavedChanges = remember(
         ruleName, currentKeywordString, targetPackage, activeDays, vibrationOnly, muteOutsideSchedule,
-        remindSchedule, ringAlarm, protectNotification, hasCustomTimeWindows, customTimeWindows, startTimeMinute, endTimeMinute, currentIgnoredString,
+        remindSchedule, ringAlarm, protectNotification, matchWholeWord, hasCustomTimeWindows, customTimeWindows, startTimeMinute, endTimeMinute, currentIgnoredString,
         triggerInputText, ignoredInputText, interceptAll
     ) {
+        isPasted ||
         (!interceptAll && triggerInputText.trim().isNotEmpty()) ||
-        (!interceptAll && ignoredInputText.trim().isNotEmpty()) ||
+        ignoredInputText.trim().isNotEmpty() ||
         ruleName != (rule?.ruleName ?: "") ||
         interceptAll != initialInterceptAll ||
         (!interceptAll && keywordChips.toList() != initialKeywordParsed) ||
@@ -150,14 +171,15 @@ fun EditRuleScreen(
         remindSchedule != (rule?.remindSchedule ?: false) ||
         ringAlarm != (rule?.ringAlarm ?: true) ||
         protectNotification != (rule?.protectNotification ?: false) ||
-        (!interceptAll && ignoredKeywordChips.toList() != initialIgnoredParsed) ||
+        matchWholeWord != (rule?.matchWholeWord ?: false) ||
+        ignoredKeywordChips.toList() != initialIgnoredParsed ||
         hasCustomTimeWindows != (rule?.hasCustomTimeWindows ?: false) ||
         customTimeWindows != (rule?.customTimeWindows ?: emptyMap<Int, com.example.notivib.domain.model.TimeWindow>()) ||
         startTimeMinute != (rule?.startTimeMinute ?: 0) ||
         endTimeMinute != (rule?.endTimeMinute ?: 1439)
     }
 
-    var showUnsavedChangesDialog by remember { mutableStateOf(false) }
+    var showUnsavedChangesDialog by rememberSaveable { mutableStateOf(false) }
 
     val handleBack = {
         if (hasUnsavedChanges) {
@@ -167,16 +189,20 @@ fun EditRuleScreen(
         }
     }
 
-    androidx.activity.compose.BackHandler(enabled = hasUnsavedChanges) {
-        showUnsavedChangesDialog = true
+    androidx.activity.compose.BackHandler(onBack = handleBack)
+
+    val initialLeaveRequest = remember { leaveRequest }
+    LaunchedEffect(leaveRequest) {
+        if (leaveRequest != initialLeaveRequest) handleBack()
     }
 
-    var showDeleteConfirmDialog by remember { mutableStateOf(false) }
-    var showNotificationPermissionDialog by remember { mutableStateOf(false) }
+    var showDeleteConfirmDialog by rememberSaveable { mutableStateOf(false) }
+    var showNotificationPermissionDialog by rememberSaveable { mutableStateOf(false) }
+    var showRingEverythingDialog by rememberSaveable { mutableStateOf(false) }
 
     val performSave = {
         viewModel.saveRule(
-            id = rule?.id,
+            id = if (isNew) null else rule?.id,
             ruleName = ruleName,
             targetPackage = targetPackage,
             keyword = com.example.notivib.domain.model.joinKeywords(effectiveKeywordChips),
@@ -192,7 +218,7 @@ fun EditRuleScreen(
             ignoredKeywords = com.example.notivib.domain.model.joinKeywords(effectiveIgnoredKeywordChips),
             ringAlarm = ringAlarm,
             protectNotification = protectNotification,
-            matchWholeWord = rule?.matchWholeWord ?: false
+            matchWholeWord = matchWholeWord
         )
         onNavigateBack()
     }
@@ -206,6 +232,42 @@ fun EditRuleScreen(
                 showNotificationPermissionDialog = false
                 com.example.notivib.framework.utils.EngineState.setNotificationReminderAcknowledged(context, targetPackage)
                 performSave()
+            }
+        )
+    }
+
+    if (showRingEverythingDialog) {
+        AlertDialog(
+            onDismissRequest = { showRingEverythingDialog = false },
+            containerColor = Color(0xFF20201E),
+            title = { Text("Ring for everything?", fontFamily = SourceSerif4, fontWeight = FontWeight.Bold, color = Color.White) },
+            text = {
+                Text(
+                    "This rule matches every notification from every app and rings an alarm for each one. Pick a target app or add trigger keywords to narrow it, or turn off Ring alarm.",
+                    color = Color.White.copy(alpha = 0.8f),
+                    fontFamily = HostGrotesk
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = { showRingEverythingDialog = false },
+                    colors = ButtonDefaults.buttonColors(containerColor = accentColor, contentColor = Color(0xFF20201E)),
+                    shape = RoundedCornerShape(20.dp)
+                ) {
+                    Text("Keep Editing", fontFamily = SourceSerif4, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                Button(
+                    onClick = {
+                        showRingEverythingDialog = false
+                        performSave()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color.DarkGray, contentColor = Color.White),
+                    shape = RoundedCornerShape(20.dp)
+                ) {
+                    Text("Save Anyway", fontFamily = SourceSerif4, fontWeight = FontWeight.Bold)
+                }
             }
         )
     }
@@ -245,7 +307,10 @@ fun EditRuleScreen(
 
     if (showUnsavedChangesDialog) {
         AlertDialog(
-            onDismissRequest = { showUnsavedChangesDialog = false },
+            onDismissRequest = {
+                showUnsavedChangesDialog = false
+                onLeaveCancelled()
+            },
             containerColor = Color(0xFF20201E),
             title = { Text("Unsaved Changes", fontFamily = SourceSerif4, fontWeight = FontWeight.Bold, color = Color.White) },
             text = { Text("You have unsaved changes. Are you sure you want to discard them?", color = Color.White.copy(alpha = 0.8f)) },
@@ -263,7 +328,10 @@ fun EditRuleScreen(
             },
             dismissButton = {
                 Button(
-                    onClick = { showUnsavedChangesDialog = false },
+                    onClick = {
+                        showUnsavedChangesDialog = false
+                        onLeaveCancelled()
+                    },
                     colors = ButtonDefaults.buttonColors(containerColor = accentColor, contentColor = Color(0xFF20201E)),
                     shape = RoundedCornerShape(20.dp)
                 ) {
@@ -284,14 +352,14 @@ fun EditRuleScreen(
                 },
                 title = { 
                     Text(
-                        if (rule != null) "Edit Rule" else "New Rule", 
+                        if (isNew) "New Rule" else "Edit Rule", 
                         fontFamily = SourceSerif4, 
                         fontWeight = FontWeight.Bold, 
                         color = Color.White
                     ) 
                 },
                 actions = {
-                    if (rule != null) {
+                    if (!isNew) {
                         IconButton(onClick = { 
                             showDeleteConfirmDialog = true
                         }) {
@@ -331,8 +399,8 @@ fun EditRuleScreen(
                             if (!ok) return@Button
                         }
 
-                        if (!interceptAll && ignoredInputText.trim().isNotEmpty()) {
-                            val ok = tryAddKeyword(ignoredInputText, ignoredKeywordChips, keywordChips, "Ignored Keywords", "Trigger Keywords", context) {
+                        if (ignoredInputText.trim().isNotEmpty()) {
+                            val ok = tryAddKeyword(ignoredInputText, ignoredKeywordChips, effectiveKeywordChips, "Ignored Keywords", "Trigger Keywords", context) {
                                 ignoredInputText = ""
                             }
                             if (!ok) return@Button
@@ -343,8 +411,8 @@ fun EditRuleScreen(
                             return@Button
                         }
 
-                        if (!ringAlarm && !protectNotification && !muteOutsideSchedule) {
-                            android.widget.Toast.makeText(context, "Rule must either ring alarm, protect notification, or mute outside schedule", android.widget.Toast.LENGTH_SHORT).show()
+                        if (!hasRuleAction(targetPackage, ringAlarm, protectNotification, muteOutsideSchedule)) {
+                            android.widget.Toast.makeText(context, if (targetPackage == "ANY") "Rule must either ring alarm or protect notification" else "Rule must either ring alarm, protect notification, or mute outside schedule", android.widget.Toast.LENGTH_SHORT).show()
                             return@Button
                         }
 
@@ -361,7 +429,7 @@ fun EditRuleScreen(
                             it.targetPackage == targetPackage &&
                             it.keyword == com.example.notivib.domain.model.joinKeywords(effectiveKeywordChips) &&
                             it.ignoredKeywords == com.example.notivib.domain.model.joinKeywords(effectiveIgnoredKeywordChips) &&
-                            it.matchWholeWord == (rule?.matchWholeWord ?: false) &&
+                            it.matchWholeWord == matchWholeWord &&
                             it.activeDays == activeDays &&
                             it.startTimeMinute == startTimeMinute &&
                             it.endTimeMinute == endTimeMinute &&
@@ -376,6 +444,11 @@ fun EditRuleScreen(
                         
                         if (isExactDuplicate) {
                             android.widget.Toast.makeText(context, "An identical rule already exists for this app", android.widget.Toast.LENGTH_SHORT).show()
+                            return@Button
+                        }
+
+                        if (shouldWarnRingForEverything(targetPackage, interceptAll, ringAlarm)) {
+                            showRingEverythingDialog = true
                             return@Button
                         }
 
@@ -464,20 +537,35 @@ fun EditRuleScreen(
                 )
 
                 Spacer(Modifier.height(24.dp))
+            }
 
-                KeywordChipInputGroup(
-                    title = "Ignored Keywords",
-                    placeholder = "Type keyword & tap +",
-                    helperText = "Notifications containing these words will be skipped even if they match trigger keywords.",
-                    textInput = ignoredInputText,
-                    onTextInputChange = { ignoredInputText = it },
-                    keywords = ignoredKeywordChips,
-                    otherKeywords = keywordChips,
-                    otherTitle = "Trigger Keywords",
-                    darkSurface = darkSurface,
-                    accentColor = accentColor,
-                    textColor = textColor
-                )
+            KeywordChipInputGroup(
+                title = "Ignored Keywords",
+                placeholder = "Type keyword & tap +",
+                helperText = "Notifications containing these words will be skipped even if they match trigger keywords.",
+                textInput = ignoredInputText,
+                onTextInputChange = { ignoredInputText = it },
+                keywords = ignoredKeywordChips,
+                otherKeywords = effectiveKeywordChips,
+                otherTitle = "Trigger Keywords",
+                darkSurface = darkSurface,
+                accentColor = accentColor,
+                textColor = textColor
+            )
+
+            if (!interceptAll || ignoredKeywordChips.isNotEmpty()) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { matchWholeWord = !matchWholeWord }.padding(vertical = 8.dp)) {
+                    Checkbox(
+                        checked = matchWholeWord,
+                        onCheckedChange = { matchWholeWord = it },
+                        colors = CheckboxDefaults.colors(checkedColor = accentColor, checkmarkColor = Color.Black, uncheckedColor = Color.White)
+                    )
+                    Spacer(Modifier.width(16.dp))
+                    Column {
+                        Text("Match whole words only", fontFamily = HostGrotesk, fontWeight = FontWeight.Bold, color = Color.White, fontSize = 14.sp)
+                        Text("\"art\" will not match \"party\". Applies to trigger and ignored keywords.", fontFamily = HostGrotesk, color = textColor, fontSize = 12.sp)
+                    }
+                }
             }
 
             Spacer(Modifier.height(24.dp))
@@ -589,8 +677,7 @@ fun EditRuleScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                val daysOfWeek = listOf("M" to 1, "T" to 2, "W" to 3, "Th" to 4, "F" to 5, "S" to 6, "Su" to 7)
-                daysOfWeek.forEach { (label, day) ->
+                EDITOR_DAY_LABELS.forEach { (day, label) ->
                     val isActive = activeDays.contains(day)
                     Box(
                         modifier = Modifier
@@ -611,6 +698,9 @@ fun EditRuleScreen(
                             text = label,
                             fontFamily = SourceSerif4,
                             fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            softWrap = false,
                             color = if (isActive) Color.Black else Color.White
                         )
                     }
@@ -693,7 +783,7 @@ fun EditRuleScreen(
                 val daysOfWeek = listOf(1 to "Monday", 2 to "Tuesday", 3 to "Wednesday", 4 to "Thursday", 5 to "Friday", 6 to "Saturday", 7 to "Sunday")
                 daysOfWeek.forEach { (dayInt, dayName) ->
                     if (activeDays.contains(dayInt)) {
-                        val dayWindow = customTimeWindows[dayInt] ?: com.example.notivib.domain.model.TimeWindow(0, 1439)
+                        val dayWindow = editorWindowFor(dayInt, customTimeWindows, startTimeMinute, endTimeMinute)
                         var showDayStartPicker by remember { mutableStateOf(false) }
                         var showDayEndPicker by remember { mutableStateOf(false) }
                         Row(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -787,7 +877,7 @@ fun EditRuleScreen(
                 }
             }
 
-            if (hasOutsideSchedule) {
+            if (hasOutsideSchedule && targetPackage != "ANY") {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { muteOutsideSchedule = !muteOutsideSchedule }.padding(vertical = 8.dp)) {
                     Checkbox(
                         checked = muteOutsideSchedule, 
@@ -964,9 +1054,10 @@ fun CustomTimePickerDialog(
     onCancel: () -> Unit,
     onConfirm: (hour: Int, minute: Int) -> Unit
 ) {
+    val (startHour, startMinute) = clampPickerTime(initialHour, initialMinute)
     val timePickerState = rememberTimePickerState(
-        initialHour = initialHour,
-        initialMinute = initialMinute,
+        initialHour = startHour,
+        initialMinute = startMinute,
         is24Hour = true
     )
     var showKeyboardInput by remember { mutableStateOf(true) }
@@ -1035,7 +1126,7 @@ fun calculateOutsideScheduleMinutes(
             totalOutsideMinutes += 1440
         } else {
             val (start, end) = if (hasCustomTimeWindows) {
-                val window = customTimeWindows[day] ?: com.example.notivib.domain.model.TimeWindow(0, 1439)
+                val window = editorWindowFor(day, customTimeWindows, startTimeMinute, endTimeMinute)
                 window.startTimeMinute to window.endTimeMinute
             } else {
                 startTimeMinute to endTimeMinute

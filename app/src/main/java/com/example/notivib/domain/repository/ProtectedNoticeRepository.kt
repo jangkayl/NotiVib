@@ -45,6 +45,9 @@ class ProtectedNoticeRepository @Inject constructor(
         parseNotices(prefs[NOTICES_KEY] ?: "[]")
     }
 
+    /** Live form of [droppedCount], for showing the notice on the Protected screen. */
+    val dropped: Flow<Int> = context.protectedNoticesDataStore.data.map { it[DROPPED_KEY] ?: 0 }
+
     suspend fun getAll(): List<ProtectedNotice> {
         val prefs = context.protectedNoticesDataStore.data.first()
         return parseNotices(prefs[NOTICES_KEY] ?: "[]")

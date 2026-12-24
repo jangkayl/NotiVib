@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -22,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -33,6 +35,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -40,8 +43,10 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.notivib.framework.service.InterceptorService
 import com.example.notivib.framework.utils.BatteryOptimizationHelper
 import com.example.notivib.framework.utils.EngineState
+import com.example.notivib.presentation.rules_list.EditorTarget
 import com.example.notivib.presentation.rules_list.NotificationLogScreen
 import com.example.notivib.presentation.rules_list.RulesListScreen
+import com.example.notivib.presentation.rules_list.shouldOpenNotificationSettings
 import com.example.notivib.presentation.theme.SourceSerif4
 import com.example.notivib.presentation.theme.icons.campaign
 import com.example.notivib.presentation.theme.icons.energy_savings_leaf
@@ -68,6 +73,12 @@ fun checkNotificationAccess(context: Context): Boolean {
     } catch (e: Exception) {
         false
     }
+}
+
+private tailrec fun Context.findActivity(): android.app.Activity? = when (this) {
+    is android.app.Activity -> this
+    is android.content.ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
 
 @Composable
@@ -101,22 +112,35 @@ fun AppNavigation(
     }
 
     if (hasNotificationAccess && hasPostNotificationPermission) {
-        var currentDestination by remember { mutableStateOf(Destination.RulesList) }
-        var editingRule: com.example.notivib.domain.model.AlarmRule? by remember { mutableStateOf(null) }
+        var currentDestination by rememberSaveable { mutableStateOf(Destination.RulesList) }
+        var editorTargetJson: String? by rememberSaveable { mutableStateOf(null) }
+        val editorTarget = remember(editorTargetJson) { editorTargetJson?.let { EditorTarget.fromJson(it) } }
+        var pendingDestination: Destination? by rememberSaveable { mutableStateOf(null) }
+        var leaveRequest by rememberSaveable { mutableIntStateOf(0) }
 
+        // A notification tap while editing must not silently discard the edit: the editor decides.
         LaunchedEffect(navTarget) {
             if (navTarget == MainActivity.DESTINATION_PROTECTED_NOTICES) {
-                currentDestination = Destination.ProtectedNotices
+                if (currentDestination == Destination.EditRule) {
+                    pendingDestination = Destination.ProtectedNotices
+                    leaveRequest++
+                } else {
+                    currentDestination = Destination.ProtectedNotices
+                }
                 onClearNavTarget()
             }
+        }
+
+        BackHandler(enabled = currentDestination != Destination.RulesList && currentDestination != Destination.EditRule) {
+            currentDestination = Destination.RulesList
         }
 
         when (currentDestination) {
             Destination.RulesList -> RulesListScreen(
                 onNavigateToLogs = { currentDestination = Destination.Logs },
                 onNavigateToSettings = { currentDestination = Destination.Settings },
-                onNavigateToEditRule = { rule ->
-                    editingRule = rule
+                onNavigateToEditRule = { rule, isNew ->
+                    editorTargetJson = EditorTarget(rule, isNew).toJson()
                     currentDestination = Destination.EditRule
                 },
                 onNavigateToProtectedNotices = { currentDestination = Destination.ProtectedNotices }
@@ -127,8 +151,14 @@ fun AppNavigation(
                 onNavigateToLogs = { currentDestination = Destination.Logs }
             )
             Destination.EditRule -> com.example.notivib.presentation.rules_list.EditRuleScreen(
-                rule = editingRule,
-                onNavigateBack = { currentDestination = Destination.RulesList }
+                rule = editorTarget?.rule,
+                isNew = editorTarget?.isNew ?: true,
+                leaveRequest = leaveRequest,
+                onLeaveCancelled = { pendingDestination = null },
+                onNavigateBack = {
+                    currentDestination = pendingDestination ?: Destination.RulesList
+                    pendingDestination = null
+                }
             )
             Destination.ProtectedNotices -> ProtectedNoticesScreen(
                 onNavigateBack = { currentDestination = Destination.RulesList }
@@ -159,6 +189,17 @@ fun PermissionsScreen(
         contract = ActivityResultContracts.RequestPermission()
     ) { isGranted ->
         onPostNotificationResult(isGranted)
+        val activity = context.findActivity()
+        val canShowRationale = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && activity != null &&
+            ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.POST_NOTIFICATIONS)
+        if (shouldOpenNotificationSettings(isGranted, canShowRationale)) {
+            try {
+                context.startActivity(
+                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                )
+            } catch (e: Exception) {}
+        }
     }
     val scrollState = rememberScrollState()
 

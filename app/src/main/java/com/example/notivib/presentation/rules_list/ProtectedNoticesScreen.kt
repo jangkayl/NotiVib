@@ -2,6 +2,7 @@ package com.example.notivib.presentation.rules_list
 
 import android.content.Intent
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -34,82 +35,24 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProtectedNoticesScreen(
     viewModel: RulesListViewModel = hiltViewModel(),
     onNavigateBack: () -> Unit
 ) {
     val notices by viewModel.protectedNotices.collectAsState()
+    val dropped by viewModel.protectedDropped.collectAsState()
     val context = LocalContext.current
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Column(verticalArrangement = Arrangement.Center) {
-                        Text(
-                            text = "Protected Messages",
-                            fontFamily = SourceSerif4,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 17.sp,
-                            color = Color.White,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        if (notices.isNotEmpty()) {
-                            Text(
-                                text = "${notices.size} pending",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.primary,
-                                lineHeight = 14.sp
-                            )
-                        }
-                    }
-                },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back",
-                            tint = Color.White
-                        )
-                    }
-                },
-                actions = {
-                    if (notices.isNotEmpty()) {
-                        Button(
-                            onClick = {
-                                viewModel.acknowledgeAllProtectedNotices()
-                                Toast.makeText(context, "All messages acknowledged", Toast.LENGTH_SHORT).show()
-                            },
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.primary,
-                                contentColor = MaterialTheme.colorScheme.background
-                            ),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                            modifier = Modifier.padding(end = 8.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Check,
-                                contentDescription = null,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text(
-                                text = "Acknowledge all",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                    titleContentColor = MaterialTheme.colorScheme.onBackground
-                )
+            ProtectedHeader(
+                pending = notices.size,
+                onBack = onNavigateBack,
+                onAcknowledgeAll = {
+                    viewModel.acknowledgeAllProtectedNotices()
+                    Toast.makeText(context, "All messages acknowledged", Toast.LENGTH_SHORT).show()
+                }
             )
         }
     ) { padding ->
@@ -155,6 +98,24 @@ fun ProtectedNoticesScreen(
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    droppedNoticeText(dropped)?.let { text ->
+                        item(key = "dropped_notice") {
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(16.dp),
+                                color = Color(0xFF262C18),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f))
+                            ) {
+                                Text(
+                                    text = text,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White
+                                )
+                            }
+                        }
+                    }
                     items(notices, key = { it.key }) { notice ->
                         ProtectedNoticeCard(
                             notice = notice,
@@ -173,6 +134,68 @@ fun ProtectedNoticesScreen(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Not a TopAppBar: its fixed height clips the title and the pending count at large font scales.
+ * This row grows with its text.
+ */
+@Composable
+private fun ProtectedHeader(pending: Int, onBack: () -> Unit, onAcknowledgeAll: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.background)
+            .windowInsetsPadding(WindowInsets.statusBars)
+            .heightIn(min = 64.dp)
+            .padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        IconButton(onClick = onBack) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = "Back",
+                tint = Color.White
+            )
+        }
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(horizontal = 4.dp, vertical = 8.dp)
+        ) {
+            Text(
+                text = "Protected Messages",
+                fontFamily = SourceSerif4,
+                fontWeight = FontWeight.Bold,
+                fontSize = 17.sp,
+                color = Color.White,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (pending > 0) {
+                Text(
+                    text = "$pending pending",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
+        if (pending > 0) {
+            IconButton(
+                onClick = onAcknowledgeAll,
+                modifier = Modifier
+                    .padding(end = 8.dp)
+                    .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(12.dp))
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.DoneAll,
+                    contentDescription = "Acknowledge all",
+                    tint = MaterialTheme.colorScheme.background
+                )
             }
         }
     }

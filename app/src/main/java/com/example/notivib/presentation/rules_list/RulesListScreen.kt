@@ -74,6 +74,8 @@ import androidx.compose.ui.unit.sp
 
 import androidx.compose.runtime.*
 
+import androidx.compose.runtime.saveable.rememberSaveable
+
 import androidx.compose.ui.Alignment
 
 import androidx.compose.ui.Modifier
@@ -212,7 +214,7 @@ fun RulesListScreen(
     viewModel: RulesListViewModel = hiltViewModel(),
     onNavigateToLogs: () -> Unit = {},
     onNavigateToSettings: () -> Unit = {},
-    onNavigateToEditRule: (AlarmRule?) -> Unit = {},
+    onNavigateToEditRule: (AlarmRule?, Boolean) -> Unit = { _, _ -> },
     onNavigateToProtectedNotices: () -> Unit = {}
 ) {
     val rules by viewModel.rules.collectAsState()
@@ -220,7 +222,8 @@ fun RulesListScreen(
     val systemLogs by viewModel.systemLogs.collectAsState()
     val connectionLogs by viewModel.connectionLogs.collectAsState()
     val protectedNotices by viewModel.protectedNotices.collectAsState()
-    var selectedTabIndex by remember { mutableStateOf(0) }
+    val listenerConnected by InterceptorService.connectionState.collectAsState()
+    var selectedTabIndex by rememberSaveable { mutableStateOf(0) }
     val activeRules = rules.filter { it.isActive }
     val inactiveRules = rules.filter { !it.isActive }
     val currentRulesList = if (selectedTabIndex == 0) activeRules else inactiveRules
@@ -307,13 +310,13 @@ fun RulesListScreen(
             TopAppBar(
                 title = { 
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        val isEngineActive = hasNotificationAccess && isServiceEnabled
+                        val isEngineActive = hasNotificationAccess && isServiceEnabled && listenerConnected
                         androidx.compose.foundation.Image(
                             painter = androidx.compose.ui.res.painterResource(
                                 id = if (isEngineActive) com.example.notivib.R.drawable.engine_active_indicator 
                                 else com.example.notivib.R.drawable.engine_inactive_indicator
                             ),
-                            contentDescription = "Engine Status",
+                            contentDescription = if (isEngineActive) "Engine active" else "Engine not running",
                             modifier = Modifier.size(28.dp)
                         )
                         Spacer(Modifier.width(10.dp))
@@ -326,17 +329,17 @@ fun RulesListScreen(
                 ),
                 actions = {
                     if (protectedNotices.isNotEmpty()) {
-                        BadgedBox(
-                            badge = {
-                                Badge(
-                                    containerColor = MaterialTheme.colorScheme.primary,
-                                    contentColor = MaterialTheme.colorScheme.background
-                                ) {
-                                    Text("${protectedNotices.size}", fontWeight = FontWeight.Bold)
+                        IconButton(onClick = onNavigateToProtectedNotices) {
+                            BadgedBox(
+                                badge = {
+                                    Badge(
+                                        containerColor = MaterialTheme.colorScheme.primary,
+                                        contentColor = MaterialTheme.colorScheme.background
+                                    ) {
+                                        Text(badgeLabel(protectedNotices.size), fontWeight = FontWeight.Bold)
+                                    }
                                 }
-                            }
-                        ) {
-                            IconButton(onClick = onNavigateToProtectedNotices) {
+                            ) {
                                 Icon(Icons.Outlined.Shield, contentDescription = "Protected Messages", tint = MaterialTheme.colorScheme.primary)
                             }
                         }
@@ -364,7 +367,7 @@ fun RulesListScreen(
                         ExtendedFloatingActionButton(
                             onClick = {
                                 showFabMenu = false
-                                onNavigateToEditRule(null)
+                                onNavigateToEditRule(null, true)
                             },
                             containerColor = MaterialTheme.colorScheme.secondaryContainer,
                             contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -377,47 +380,12 @@ fun RulesListScreen(
                                 showFabMenu = false
                                 val clipboardText = clipboardManager.getText()?.text
                                 if (!clipboardText.isNullOrBlank()) {
-                                    try {
-                                        val obj = org.json.JSONObject(clipboardText)
-                                        val newRule = com.example.notivib.domain.model.AlarmRule(
-                                            id = java.util.UUID.randomUUID().toString(),
-                                            ruleName = obj.optString("ruleName", ""),
-                                            targetPackage = obj.getString("targetPackage"),
-                                            keyword = obj.getString("keyword"),
-                                            startTimeMinute = obj.getInt("startTimeMinute"),
-                                            endTimeMinute = obj.getInt("endTimeMinute"),
-                                            vibrationOnly = obj.optBoolean("vibrationOnly", false),
-                                            isActive = obj.optBoolean("isActive", true),
-                                            activeDays = obj.optJSONArray("activeDays")?.let { arr ->
-                                                val days = mutableSetOf<Int>()
-                                                for (j in 0 until arr.length()) days.add(arr.getInt(j))
-                                                days
-                                            } ?: setOf(1, 2, 3, 4, 5, 6, 7),
-                                            muteOutsideSchedule = obj.optBoolean("muteOutsideSchedule", false),
-                                            remindSchedule = obj.optBoolean("remindSchedule", false),
-                                            ignoredKeywords = obj.optString("ignoredKeywords", ""),
-                                            ringAlarm = obj.optBoolean("ringAlarm", true),
-                                            protectNotification = obj.optBoolean("protectNotification", false),
-                                            matchWholeWord = obj.optBoolean("matchWholeWord", false),
-                                            hasCustomTimeWindows = obj.optBoolean("hasCustomTimeWindows", false),
-                                            customTimeWindows = obj.optJSONObject("customTimeWindows")?.let { customWindowsObj ->
-                                                val map = mutableMapOf<Int, com.example.notivib.domain.model.TimeWindow>()
-                                                val keys = customWindowsObj.keys()
-                                                while (keys.hasNext()) {
-                                                    val key = keys.next()
-                                                    val windowObj = customWindowsObj.getJSONObject(key)
-                                                    map[key.toInt()] = com.example.notivib.domain.model.TimeWindow(
-                                                        startTimeMinute = windowObj.getInt("startTimeMinute"),
-                                                        endTimeMinute = windowObj.getInt("endTimeMinute")
-                                                    )
-                                                }
-                                                map
-                                            } ?: emptyMap()
-                                        )
-                                        onNavigateToEditRule(newRule)
-                                    } catch (e: Exception) {
-                                        android.widget.Toast.makeText(context, "Invalid rule JSON on clipboard", android.widget.Toast.LENGTH_SHORT).show()
-                                    }
+                                    com.example.notivib.domain.model.parsePastedRule(clipboardText).fold(
+                                        onSuccess = { onNavigateToEditRule(it, true) },
+                                        onFailure = {
+                                            android.widget.Toast.makeText(context, "Can't paste rule: ${it.message ?: "invalid rule JSON"}", android.widget.Toast.LENGTH_LONG).show()
+                                        }
+                                    )
                                 } else {
                                     android.widget.Toast.makeText(context, "Clipboard is empty", android.widget.Toast.LENGTH_SHORT).show()
                                 }
@@ -621,7 +589,7 @@ fun RulesListScreen(
                             onDelete = { viewModel.deleteRule(it.id) },
 
                             onEdit = { 
-                                onNavigateToEditRule(it)
+                                onNavigateToEditRule(it, false)
                             },
 
                             onToggleActive = { isActive -> 
@@ -1031,31 +999,7 @@ fun RuleCard(rule: AlarmRule, onDelete: (AlarmRule) -> Unit, onEdit: (AlarmRule)
                             text = { Text("Copy Rule", color = Color.White) },
                             onClick = {
                                 showMenu = false
-                                val json = org.json.JSONObject().apply {
-                                    put("ruleName", rule.ruleName)
-                                    put("targetPackage", rule.targetPackage)
-                                    put("keyword", rule.keyword)
-                                    put("startTimeMinute", rule.startTimeMinute)
-                                    put("endTimeMinute", rule.endTimeMinute)
-                                    put("vibrationOnly", rule.vibrationOnly)
-                                    put("isActive", rule.isActive)
-                                    put("muteOutsideSchedule", rule.muteOutsideSchedule)
-                                    put("remindSchedule", rule.remindSchedule)
-                                    put("ignoredKeywords", rule.ignoredKeywords)
-                                    put("ringAlarm", rule.ringAlarm)
-                                    put("protectNotification", rule.protectNotification)
-                                    put("matchWholeWord", rule.matchWholeWord)
-                                    put("activeDays", org.json.JSONArray(rule.activeDays))
-                                    put("hasCustomTimeWindows", rule.hasCustomTimeWindows)
-                                    val customWindowsObj = org.json.JSONObject()
-                                    rule.customTimeWindows.forEach { (day, window) ->
-                                        val windowObj = org.json.JSONObject()
-                                        windowObj.put("startTimeMinute", window.startTimeMinute)
-                                        windowObj.put("endTimeMinute", window.endTimeMinute)
-                                        customWindowsObj.put(day.toString(), windowObj)
-                                    }
-                                    put("customTimeWindows", customWindowsObj)
-                                }
+                                val json = com.example.notivib.domain.model.RuleSerialization.serializeRule(rule)
                                 clipboardManager.setText(androidx.compose.ui.text.AnnotatedString(json.toString(4)))
                                 android.widget.Toast.makeText(context, "Rule copied to clipboard", android.widget.Toast.LENGTH_SHORT).show()
                             },
@@ -1137,11 +1081,8 @@ fun RuleCard(rule: AlarmRule, onDelete: (AlarmRule) -> Unit, onEdit: (AlarmRule)
                 Column {
                     Text("Active Days", style = MaterialTheme.typography.labelSmall, color = subTextColor, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(4.dp))
-                    val daysMap = mapOf(1 to "M", 2 to "T", 3 to "W", 4 to "Th", 5 to "F", 6 to "S", 7 to "Su")
-                    val activeDaysString = if (rule.activeDays.size == 7) "Everyday" 
-                        else rule.activeDays.sorted().joinToString(" • ") { daysMap[it] ?: "" }
                     Text(
-                        text = activeDaysString,
+                        text = formatActiveDays(rule.activeDays),
                         style = MaterialTheme.typography.bodyMedium,
                         color = textColor,
                         fontWeight = FontWeight.Medium

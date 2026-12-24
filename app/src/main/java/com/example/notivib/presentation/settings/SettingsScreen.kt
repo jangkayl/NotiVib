@@ -10,6 +10,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -28,9 +30,9 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.notivib.domain.usecase.ImportPreview
 import com.example.notivib.framework.service.InterceptorService
 import com.example.notivib.framework.utils.BatteryOptimizationHelper
-import com.example.notivib.framework.utils.EngineState
 import com.example.notivib.framework.utils.XiaomiDeviceHelper
 import com.example.notivib.presentation.rules_list.RulesListViewModel
 import androidx.compose.foundation.BorderStroke
@@ -57,9 +59,10 @@ fun SettingsScreen(
     rulesViewModel: RulesListViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
-    val logRepository = remember(context) { com.example.notivib.domain.repository.NotificationLogRepository(context.applicationContext) }
-    val systemLogs by logRepository.systemLogs.collectAsState()
-    val interceptLogs by logRepository.logs.collectAsState()
+    val systemLogs by rulesViewModel.systemLogs.collectAsState()
+    val interceptLogs by rulesViewModel.logs.collectAsState()
+    val connectionLogs by rulesViewModel.connectionLogs.collectAsState()
+    var importPreview by remember { mutableStateOf<ImportPreview?>(null) }
     var isStorageClearedManually by remember { mutableStateOf(false) }
 
     fun checkHasCacheFiles(ctx: android.content.Context): Boolean {
@@ -72,22 +75,24 @@ fun SettingsScreen(
         }
     }
 
-    val hasDataToClear = !isStorageClearedManually && (systemLogs.isNotEmpty() || interceptLogs.isNotEmpty() || checkHasCacheFiles(context))
+    val hasDataToClear = !isStorageClearedManually && (systemLogs.isNotEmpty() || interceptLogs.isNotEmpty() || connectionLogs.isNotEmpty() || checkHasCacheFiles(context))
     var hasNotificationAccess by remember { mutableStateOf(checkNotificationAccess(context)) }
     var isServiceEnabled by remember {
         mutableStateOf(com.example.notivib.framework.utils.EngineState.isGloballyEnabled(context))
     }
-    var isIgnoringBatteryOptimizations by remember { mutableStateOf(BatteryOptimizationHelper.isIgnoringBatteryOptimizations(context)) }
+    var isIgnoringBatteryOptimizations by remember { mutableStateOf(BatteryOptimizationHelper.isReallyIgnoring(context)) }
     var canDrawOverlays by remember { mutableStateOf(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) Settings.canDrawOverlays(context) else true) }
+    var canUseFullScreenIntent by remember { mutableStateOf(canUseFullScreenIntent(context)) }
     
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 hasNotificationAccess = checkNotificationAccess(context)
-                isIgnoringBatteryOptimizations = BatteryOptimizationHelper.isIgnoringBatteryOptimizations(context)
+                isIgnoringBatteryOptimizations = BatteryOptimizationHelper.isReallyIgnoring(context)
                 isServiceEnabled = com.example.notivib.framework.utils.EngineState.isGloballyEnabled(context)
                 canDrawOverlays = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) Settings.canDrawOverlays(context) else true
+                canUseFullScreenIntent = canUseFullScreenIntent(context)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -97,7 +102,7 @@ fun SettingsScreen(
     val batteryLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) {
-        isIgnoringBatteryOptimizations = BatteryOptimizationHelper.isIgnoringBatteryOptimizations(context)
+        isIgnoringBatteryOptimizations = BatteryOptimizationHelper.isReallyIgnoring(context)
     }
     
     var permissionGrantedState by remember { 
@@ -144,13 +149,28 @@ fun SettingsScreen(
             Toast.makeText(context, "Failed to read file", Toast.LENGTH_SHORT).show()
             return@rememberLauncherForActivityResult
         }
-        rulesViewModel.importRules(json) { result ->
-            result.onSuccess { count ->
-                Toast.makeText(context, "Imported $count rule(s)", Toast.LENGTH_SHORT).show()
-            }.onFailure {
-                Toast.makeText(context, "Failed to import rules: invalid file", Toast.LENGTH_SHORT).show()
+        rulesViewModel.previewImport(json) { result ->
+            result.onSuccess { importPreview = it }.onFailure {
+                Toast.makeText(context, "Can't import: ${it.message ?: "invalid file"}", Toast.LENGTH_LONG).show()
             }
         }
+    }
+
+    importPreview?.let { preview ->
+        ImportPreviewDialog(
+            preview = preview,
+            onDismiss = { importPreview = null },
+            onConfirm = {
+                importPreview = null
+                rulesViewModel.commitImport(preview) { result ->
+                    result.onSuccess { count ->
+                        Toast.makeText(context, "Imported $count rule(s)", Toast.LENGTH_SHORT).show()
+                    }.onFailure {
+                        Toast.makeText(context, "Failed to import rules", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        )
     }
 
     Scaffold(
@@ -174,6 +194,7 @@ fun SettingsScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .background(MaterialTheme.colorScheme.background)
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
@@ -257,6 +278,41 @@ fun SettingsScreen(
                 }
             }
 
+            if (shouldShowFullScreenIntentCard(Build.VERSION.SDK_INT, canUseFullScreenIntent)) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                ) {
+                    Column(modifier = Modifier.padding(20.dp)) {
+                        Text("Full-Screen Alarms Not Allowed", fontFamily = SourceSerif4, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.height(4.dp))
+                        Text("Without this, an alarm may appear only as a banner instead of taking over the screen.", style = MaterialTheme.typography.bodySmall, color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.7f))
+                        Spacer(Modifier.height(16.dp))
+                        Button(
+                            onClick = {
+                                try {
+                                    context.startActivity(
+                                        Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, android.net.Uri.parse("package:${context.packageName}"))
+                                    )
+                                } catch (e: Exception) {
+                                    try {
+                                        context.startActivity(BatteryOptimizationHelper.getAppInfoIntent(context))
+                                    } catch (e2: Exception) {
+                                        Toast.makeText(context, "Unable to open settings.", Toast.LENGTH_LONG).show()
+                                    }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth().height(48.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.background),
+                            shape = RoundedCornerShape(24.dp)
+                        ) {
+                            Text("Allow Full-Screen Alarms", fontFamily = SourceSerif4, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+
             if (!isIgnoringBatteryOptimizations) {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -275,22 +331,11 @@ fun SettingsScreen(
                                         batteryLauncher.launch(BatteryOptimizationHelper.getIgnoreBatteryOptimizationIntent(context))
                                     } catch (e: Exception) {}
                                 },
-                                modifier = Modifier.weight(1f).height(44.dp),
+                                modifier = Modifier.fillMaxWidth().height(44.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.background),
                                 shape = RoundedCornerShape(22.dp)
                             ) {
                                 Text("Allow Usage", fontFamily = SourceSerif4, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodySmall)
-                            }
-                            Button(
-                                onClick = { 
-                                    EngineState.setBatteryOptimizationDismissed(context, true)
-                                    isIgnoringBatteryOptimizations = true
-                                },
-                                modifier = Modifier.weight(1f).height(44.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.background),
-                                shape = RoundedCornerShape(22.dp)
-                            ) {
-                                Text("Already Enabled", fontFamily = SourceSerif4, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodySmall)
                             }
                         }
                     }
@@ -390,7 +435,7 @@ fun SettingsScreen(
                     Text("App Storage & Maintenance", fontFamily = SourceSerif4, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "Clears temporary app cache, system diagnostic logs, and saved notification history in one tap to keep NotiVib lightweight.",
+                        "Clears temporary app cache, diagnostic and connection logs, and saved notification history in one tap. Protected messages are kept.",
                         style = MaterialTheme.typography.bodySmall,
                         color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.7f)
                     )
@@ -402,10 +447,11 @@ fun SettingsScreen(
                                     context.cacheDir?.deleteRecursively()
                                     context.codeCacheDir?.deleteRecursively()
                                 } catch (e: Exception) {}
-                                logRepository.clearSystemLogs()
-                                logRepository.clearInterceptLogs()
+                                rulesViewModel.clearSystemLogs()
+                                rulesViewModel.clearConnectionLogs()
+                                rulesViewModel.clearInterceptLogs()
                                 isStorageClearedManually = true
-                                Toast.makeText(context, "App cache, diagnostic logs & history cleared", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, "App cache, logs & history cleared (protected messages kept)", Toast.LENGTH_SHORT).show()
                             } else {
                                 Toast.makeText(context, "Storage and logs are already cleared", Toast.LENGTH_SHORT).show()
                             }
@@ -427,19 +473,87 @@ fun SettingsScreen(
                 }
             }
 
-            Spacer(Modifier.weight(1f))
-
             // Notification History Link Button (As per Design Mockup)
             Button(
                 onClick = onNavigateToLogs,
-                modifier = Modifier.fillMaxWidth().height(52.dp).padding(bottom = 8.dp),
+                modifier = Modifier.fillMaxWidth().height(52.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.background),
                 shape = RoundedCornerShape(26.dp)
             ) {
                 Text("Notification History", fontFamily = SourceSerif4, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
             }
+
+            Spacer(Modifier.height(8.dp))
         }
     }
+}
+
+private fun canUseFullScreenIntent(context: android.content.Context): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return true
+    return context.getSystemService(android.app.NotificationManager::class.java).canUseFullScreenIntent()
+}
+
+@Composable
+private fun ImportPreviewDialog(preview: ImportPreview, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    val accentColor = MaterialTheme.colorScheme.primary
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = androidx.compose.ui.graphics.Color(0xFF20201E),
+        title = { Text("Import Rules?", fontFamily = SourceSerif4, fontWeight = FontWeight.Bold, color = androidx.compose.ui.graphics.Color.White) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    importSummary(preview.newCount, preview.replacedCount),
+                    fontWeight = FontWeight.Bold,
+                    color = accentColor
+                )
+                if (preview.replacedCount > 0) {
+                    Text(
+                        "Replaced rules are overwritten by the file's version.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.8f)
+                    )
+                }
+                if (preview.mutingRules.isNotEmpty()) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.error.copy(alpha = 0.15f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.6f))
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp)) {
+                            Text(
+                                "Mutes notifications outside its schedule (silently dismissed):",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Bold,
+                                color = androidx.compose.ui.graphics.Color.White
+                            )
+                            mutingRuleLabels(preview.mutingRules).forEach {
+                                Text("• $it", style = MaterialTheme.typography.bodySmall, color = androidx.compose.ui.graphics.Color.White)
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                colors = ButtonDefaults.buttonColors(containerColor = accentColor, contentColor = MaterialTheme.colorScheme.background),
+                shape = RoundedCornerShape(20.dp)
+            ) {
+                Text("Import", fontFamily = SourceSerif4, fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            Button(
+                onClick = onDismiss,
+                colors = ButtonDefaults.buttonColors(containerColor = androidx.compose.ui.graphics.Color.DarkGray, contentColor = androidx.compose.ui.graphics.Color.White),
+                shape = RoundedCornerShape(20.dp)
+            ) {
+                Text("Cancel", fontFamily = SourceSerif4, fontWeight = FontWeight.Bold)
+            }
+        }
+    )
 }
 
 @Composable

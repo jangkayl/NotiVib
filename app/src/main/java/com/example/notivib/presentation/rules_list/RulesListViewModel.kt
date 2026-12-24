@@ -65,6 +65,12 @@ class RulesListViewModel @Inject constructor(
         initialValue = emptyList()
     )
 
+    val protectedDropped: StateFlow<Int> = protectedNoticeRepository.dropped.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = 0
+    )
+
     fun dismissProtectedNotice(key: String) {
         viewModelScope.launch {
             ProtectedNoticeManager.acknowledgeSingle(context, key)
