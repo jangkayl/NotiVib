@@ -121,9 +121,8 @@ Shown when required permissions are missing. Blocks access to the main app until
 
 ### 2.5 Notification History Screen
 - **Top App Bar**: Back arrow, "Notification History" title. Action icons: `list_alt_add` (toggle tracked apps) and `mop` (clear history) on right.
-- **Tab Navigation**: "Intercept Log" and "System Log" tabs.
-- **List Items**: Rounded cards (`#444444`) showing app name, title, text, timestamp, and matched rule info.
-- **Swipe-to-delete**: Individual log entries can be dismissed.
+- **No tabs**: this screen shows only the intercept log, with a search field. System logs are in the Engine Diagnostics dialog opened from the home screen (`ecg_heart`).
+- **List Items**: Rounded cards (`#444444`) showing app name, title, text, timestamp, and matched rule info. Tap a card to reveal "Delete Log" (there is no swipe-to-delete).
 
 ### 2.6 Alarm Activity (Full-Screen)
 - Full-screen overlay displaying alarm information (app name, keyword, rule name) and "+N more" when further matches arrived while it rang. The layout scrolls so the button is reachable in landscape and at large font sizes. Back is ignored. The screen is its own task, hidden from Recents, and closes itself as soon as no alarm is ringing; opening the app after acknowledging never shows it.

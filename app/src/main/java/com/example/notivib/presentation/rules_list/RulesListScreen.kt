@@ -24,7 +24,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 
 import androidx.compose.animation.AnimatedVisibility
 
-import androidx.compose.animation.animateContentSize
 
 import androidx.compose.animation.core.*
 
@@ -35,11 +34,8 @@ import androidx.compose.foundation.clickable
 
 import androidx.compose.foundation.layout.*
 
-import androidx.compose.foundation.rememberScrollState
 
-import androidx.compose.foundation.horizontalScroll
 
-import androidx.compose.foundation.verticalScroll
 
 import androidx.compose.foundation.BorderStroke
 
@@ -62,15 +58,10 @@ import androidx.compose.material.icons.filled.*
 
 import androidx.compose.material3.*
 
-import androidx.compose.material3.TabRow
 
-import androidx.compose.material3.Tab
 
-import androidx.compose.material3.TabRowDefaults
 
-import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 
-import androidx.compose.ui.unit.sp
 
 import androidx.compose.runtime.*
 
@@ -89,7 +80,6 @@ import androidx.compose.ui.platform.LocalContext
 
 import androidx.compose.ui.text.font.FontWeight
 
-import androidx.compose.ui.tooling.preview.Preview
 
 import androidx.compose.ui.unit.dp
 

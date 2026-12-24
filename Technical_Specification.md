@@ -67,7 +67,7 @@ Pure Kotlin modules containing core business logic. No Android framework depende
   - `ScheduleReceiver` — Triggered by `AlarmManager` or manual broadcast. Re-evaluates all rules via `ScheduleManager`, updates `EngineState`, starts/stops `EngineForegroundService`, and calls `ScheduleReminderManager.rescheduleAll` to re-arm all reminder alarms. Uses `goAsync()` so the work can finish even if the process is about to be killed, and catches all `Throwable`s so it can never crash. After each sweep, if the engine is on, notification access is granted and the listener has been disconnected for over 60 seconds (`listenerDownTooLong`, measured from process start until the first disconnect), it shows the "Engine Interrupted" banner.
   - `ScheduleReminderReceiver` — Handles start/end schedule reminder notifications with follow-up rescheduling. Uses `goAsync()`. Loads the rule first and rings only if it still exists, is active, has reminders on and the engine is on (D9: a suspended engine keeps reminders silent, but the chain is still re-armed); passes `VIBRATION_ONLY` from the rule. If starting `ActiveAlarmService` is refused it posts the `AlarmFallbackNotifier` alarm instead. Then clears the fired reminder's expected-time marker and re-arms the next occurrence.
   - `ProtectedNoticeReceiver` — Handles `ACTION_ACK_ALL` (clears all pending notices and cancels the summary), `ACTION_ACK_SINGLE` (clears a single notice and updates the summary), and `ACTION_REPOST` (re-refreshes the summary from the repository, used as the summary's delete intent).
-  - `BootReceiver` — Re-arms schedule + reminder alarms on `BOOT_COMPLETED`/`LOCKED_BOOT_COMPLETED`, `MY_PACKAGE_REPLACED` (app update), `TIMEZONE_CHANGED`, `TIME_SET`, and `SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED` (exact-alarm re-grant), by rebroadcasting to `ScheduleReceiver`. Also restores all active protected notifications via `ProtectedNoticeManager.restoreAll` on boot and app update, regardless of `EngineState.isGloballyEnabled`.
+  - `BootReceiver` — Re-arms schedule + reminder alarms on `BOOT_COMPLETED`, `MY_PACKAGE_REPLACED` (app update), `TIMEZONE_CHANGED`, `TIME_SET`, and `SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED` (exact-alarm re-grant), by rebroadcasting to `ScheduleReceiver`. `LOCKED_BOOT_COMPLETED` is declared but does nothing useful: no component is direct-boot aware and the stored rules are credential-encrypted, so **nothing runs after a reboot until the user unlocks the phone for the first time** (no re-armed alarms, no restored protected notices, no alarms from the listener). This is a known, accepted limitation. Also restores all active protected notifications via `ProtectedNoticeManager.restoreAll` on boot and app update, regardless of `EngineState.isGloballyEnabled`.
 
 - **Reminder re-arming triggers**: reminders are (re)armed whenever a rule is saved, whenever a reminder fires (chaining to the next occurrence), on every `ScheduleReceiver` sweep (boot, app update, timezone/time change, and the periodic schedule-transition alarm), and every time `MainActivity.onResume()` runs (idempotent — alarms use `FLAG_UPDATE_CURRENT` with fixed request codes). This removes the single points of failure that previously let the reminder chain die permanently.
 
@@ -76,7 +76,7 @@ Pure Kotlin modules containing core business logic. No Android framework depende
   - `isScheduleActive` — Whether any rule window is currently active (or any mute rule exists)
   - `showForegroundNotification` — Whether to display the persistent notification
   - `trackedApps` — Set of packages to log (for notification history)
-  - `shouldIntercept()` — Returns `isGloballyEnabled && isScheduleActive`
+  - `shouldIntercept()` — Returns `isGloballyEnabled` only; schedules are evaluated per rule by the evaluator, so `isScheduleActive` is not part of this check
 
 - **Dependency Injection**: Hilt (`@AndroidEntryPoint`, `@HiltViewModel`, `@Module`/`@InstallIn`). `ReminderDiagnostics` exposes a Hilt `@EntryPoint` so plain objects/services that aren't constructor-injected (`ScheduleReminderManager`, `ScheduleManager`, `ActiveAlarmService`) can still resolve `NotificationLogRepository` from an application `Context`.
 
@@ -84,7 +84,6 @@ Pure Kotlin modules containing core business logic. No Android framework depende
 
 - **Protected Notifications Diagnostics**: All protected notification lifecycle events are written to the system log via `ReminderDiagnostics` with the `[Protect]` prefix:
   - `Stored N message(s) (rule)` — Logged when new messages are stored for a rule with `protectNotification` enabled (counts only, no text).
-  - `Acknowledged all` — Logged when the user taps the "Acknowledge all" button.
   - `Acknowledged all` — Logged when the user taps the "Acknowledge all" action.
   - `Re-posted after swipe` — Logged when the summary's delete intent triggers and the summary is refreshed.
   - `Restored N after reboot` — Logged when `BootReceiver` restores persisted protected notices on device boot or app update.
@@ -98,7 +97,8 @@ Pure Kotlin modules containing core business logic. No Android framework depende
 - `android.permission.FOREGROUND_SERVICE_SPECIAL_USE` — Engine status notification
 - `android.permission.POST_NOTIFICATIONS` (Android 13+) — Display notifications
 - `android.permission.VIBRATE` — Trigger vibration
-- `android.permission.SCHEDULE_EXACT_ALARM` — Schedule precise rule transitions
+- `android.permission.SCHEDULE_EXACT_ALARM` — Schedule precise rule transitions (user-revocable on Android 12-13; the app falls back to inexact alarms when not granted)
+- `android.permission.USE_EXACT_ALARM` — Exact alarms on Android 13+ without a user grant
 - `android.permission.SYSTEM_ALERT_WINDOW` — Full-screen alarm overlay
 - **Battery Optimization Exemption** — User prompted via `ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`
 

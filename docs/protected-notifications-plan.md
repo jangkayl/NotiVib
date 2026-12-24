@@ -1,5 +1,7 @@
 # Implementation plan: Protected notifications
 
+> **Historical document.** This is the original plan and describes the older one-notification-per-chat design. The current behaviour (one stored notice per message, a single grouped status notification, 200-message cap) is documented in `Technical_Specification.md`; do not implement from this file.
+
 **Goal.** Each rule gets two independent switches: **Ring alarm** and **Protect notification**. When a rule with Protect on matches an incoming notification, NotiVib posts its own copy. "Clear all" and swipe don't remove that copy; only its **Acknowledge** button does. The app's original notification is not touched.
 
 ## Rules for the implementer

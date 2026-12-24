@@ -80,7 +80,7 @@ data class AlarmRule(
     val id: String,
     val ruleName: String,
     val targetPackage: String,       // Package name or "ANY"
-    val keyword: String,             // Comma-separated trigger keywords
+    val keyword: String,             // Trigger keywords ("|||"-delimited; legacy comma lists still parse)
     val startTimeMinute: Int,
     val endTimeMinute: Int,
     val vibrationOnly: Boolean,
@@ -90,7 +90,10 @@ data class AlarmRule(
     val customTimeWindows: Map<Int, TimeWindow>,
     val muteOutsideSchedule: Boolean,
     val remindSchedule: Boolean,
-    val ignoredKeywords: String      // Comma-separated keywords to skip
+    val ignoredKeywords: String,     // Keywords to skip ("|||"-delimited; legacy comma lists still parse)
+    val ringAlarm: Boolean,          // Ring the alarm on match (default true)
+    val protectNotification: Boolean, // Keep a protected copy until acknowledged (default false)
+    val matchWholeWord: Boolean      // Keywords must match whole words (default false)
 )
 ```
 
@@ -98,6 +101,6 @@ data class AlarmRule(
 
 ## Notification Evaluation Priority
 When a notification arrives, the evaluation follows this priority:
-1. **TriggerAlarm** — If within schedule, keywords match, AND no ignored keywords match → alarm fires.
+1. **TriggerAlarm** — If within schedule, keywords match, AND no ignored keywords match → the rule matches. Every matching rule is collected (`matches`); the first match with `protectNotification` stores the protected copy and the best match with `ringAlarm` (audible beats vibration-only) rings the alarm, independently of each other.
 2. **Mute** — If outside schedule and `muteOutsideSchedule` is enabled → notification is silently dismissed.
 3. **Ignore** — No rules match → notification passes through normally.

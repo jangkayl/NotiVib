@@ -1,7 +1,6 @@
 package com.example.notivib
 
 import com.example.notivib.domain.model.AlarmRule
-import com.example.notivib.domain.model.TimeWindow
 import com.example.notivib.domain.repository.RuleRepository
 import com.example.notivib.domain.usecase.EvaluationResult
 import com.example.notivib.domain.usecase.EvaluateNotificationUseCase

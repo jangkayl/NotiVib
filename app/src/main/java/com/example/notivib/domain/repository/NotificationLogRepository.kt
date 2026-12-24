@@ -2,7 +2,6 @@ package com.example.notivib.domain.repository
 
 import android.content.Context
 import android.os.Build
-import androidx.annotation.RequiresApi
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
