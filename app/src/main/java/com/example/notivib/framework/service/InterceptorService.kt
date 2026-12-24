@@ -11,6 +11,8 @@ import com.example.notivib.domain.repository.ProtectedNoticeRepository
 import com.example.notivib.domain.repository.buildNotices
 import com.example.notivib.domain.usecase.EvaluateNotificationUseCase
 import com.example.notivib.domain.usecase.EvaluationResult
+import com.example.notivib.framework.utils.AlarmEntry
+import com.example.notivib.framework.utils.AlarmFallbackNotifier
 import com.example.notivib.framework.utils.EngineState
 import com.example.notivib.framework.utils.NotificationInput
 import com.example.notivib.framework.utils.NotificationInputReader
@@ -184,7 +186,7 @@ class InterceptorService : NotificationListenerService() {
             is EvaluationResult.TriggerAlarm -> {
                 // Ring first: nothing about storing the message may delay or block the alarm.
                 val ringMatch = result.ringMatch
-                if (ringMatch != null && !ActiveAlarmService.isAlarmRunning) {
+                if (ringMatch != null) {
                     val matchedKwDisplay = if (ringMatch.matchedKeywords.isNotEmpty()) {
                         ringMatch.matchedKeywords.joinToString(", ")
                     } else {
@@ -298,10 +300,11 @@ class InterceptorService : NotificationListenerService() {
         try {
             startForegroundService(intent)
         } catch (e: Exception) {
-            notificationLogRepository.addSystemLog("[Engine Error] Failed to start alarm: ${e.message}")
-            EngineForegroundService.showInterruptedBanner(
+            notificationLogRepository.addSystemLog("[Engine Error] Failed to start alarm, using fallback notification: ${e.message}")
+            AlarmFallbackNotifier.postAlarm(
                 this,
-                "Couldn't start the alarm for a matched rule. Tap restart."
+                AlarmEntry(appName, keyword, ruleName, ruleId = null, mode = ActiveAlarmService.MODE_INTERCEPT),
+                vibrationOnly
             )
         }
     }

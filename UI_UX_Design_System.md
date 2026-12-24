@@ -115,8 +115,8 @@ Shown when required permissions are missing. Blocks access to the main app until
 - **Swipe-to-delete**: Individual log entries can be dismissed.
 
 ### 2.6 Alarm Activity (Full-Screen)
-- Full-screen overlay displaying alarm information (app name, keyword, rule name).
-- "Dismiss" button to stop the alarm.
+- Full-screen overlay displaying alarm information (app name, keyword, rule name) and "+N more" when further matches arrived while it rang. The layout scrolls so the button is reachable in landscape and at large font sizes. Back is ignored. The screen is its own task, hidden from Recents, and closes itself as soon as no alarm is ringing; opening the app after acknowledging never shows it.
+- "Acknowledge & Dismiss" button stops the alarm. Follow-up reminders require the captcha first (kept across rotation). After 10 minutes without acknowledgement the alarm stops and a "Missed alarm" notification remains.
 - Works with screen off via `FLAG_SHOW_WHEN_LOCKED` and `FLAG_TURN_SCREEN_ON`.
 
 ---

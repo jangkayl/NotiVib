@@ -1,6 +1,5 @@
 package com.example.notivib.presentation.alarm
 
-import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.drawable.Drawable
 import android.os.Bundle
@@ -11,10 +10,14 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -32,34 +35,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toBitmap
 import com.example.notivib.framework.service.ActiveAlarmService
+import com.example.notivib.framework.utils.AlarmFallbackNotifier
+import com.example.notivib.framework.utils.AlarmState
+import com.example.notivib.framework.utils.alarmScreenRemainingMillis
+import com.example.notivib.framework.utils.isFollowUpMode
+import com.example.notivib.framework.utils.shouldCloseAlarmScreen
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 class AlarmActivity : ComponentActivity() {
 
-    private val closeReceiver = object : android.content.BroadcastReceiver() {
-        override fun onReceive(context: android.content.Context, intent: android.content.Intent) {
-            if (intent.action == "com.example.notivib.ACTION_CLOSE_ALARM_SCREEN") {
-                finish()
-            }
-        }
-    }
-
-    override fun onDestroy() {
-        super.onDestroy()
-        try {
-            unregisterReceiver(closeReceiver)
-        } catch (e: Exception) {}
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        androidx.core.content.ContextCompat.registerReceiver(
-            this,
-            closeReceiver,
-            android.content.IntentFilter("com.example.notivib.ACTION_CLOSE_ALARM_SCREEN"),
-            androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED
-        )
 
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O_MR1) {
             setShowWhenLocked(true)
@@ -72,37 +60,47 @@ class AlarmActivity : ComponentActivity() {
             )
         }
 
-        val appName = intent.getStringExtra("APP_NAME") ?: "An App"
-        val keyword = intent.getStringExtra("KEYWORD") ?: "a keyword"
-        val ruleId = intent.getStringExtra("RULE_ID") ?: ""
-        val ruleName = intent.getStringExtra("RULE_NAME") ?: ""
-        val mode = intent.getIntExtra(ActiveAlarmService.EXTRA_ALARM_MODE, ActiveAlarmService.MODE_INTERCEPT)
-
         setContent {
             androidx.activity.compose.BackHandler {
                 // Ignore back presses to prevent dismissing the alarm
             }
-            AlarmScreen(
-                appName = appName,
-                keyword = keyword,
-                mode = mode,
-                ruleName = ruleName,
-                onAcknowledge = {
-                    val stopIntent = Intent(this@AlarmActivity, ActiveAlarmService::class.java).apply {
-                        action = ActiveAlarmService.ACTION_STOP
-                        putExtra("APP_NAME", appName)
-                        putExtra("RULE_ID", ruleId)
-                        putExtra(ActiveAlarmService.EXTRA_ALARM_MODE, mode)
-                    }
-                    startService(stopIntent)
-                    finish()
+            // The screen shows whatever alarm is ringing now and closes itself the moment none is, including
+            // when it was created or restored after the alarm already ended.
+            val snapshot by AlarmState.snapshot.collectAsState()
+            LaunchedEffect(snapshot) {
+                val current = snapshot
+                if (shouldCloseAlarmScreen(current, System.currentTimeMillis())) {
+                    finishAndRemoveTask()
+                } else if (current != null) {
+                    delay(alarmScreenRemainingMillis(current, System.currentTimeMillis()))
+                    finishAndRemoveTask()
                 }
-            )
+            }
+            snapshot?.let { current ->
+                val entry = current.primary
+                AlarmScreen(
+                    appName = entry.appName,
+                    keyword = entry.keyword,
+                    mode = entry.mode,
+                    ruleName = entry.ruleName,
+                    moreCount = current.moreCount,
+                    captchaKey = current.startedAt,
+                    onAcknowledge = {
+                        startService(AlarmFallbackNotifier.stopIntent(this@AlarmActivity, entry))
+                        finishAndRemoveTask()
+                    }
+                )
+            }
         }
     }
 }
 
 data class Captcha(val prompt: String, val answer: String)
+
+private val captchaSaver = listSaver<Captcha, String>(
+    save = { listOf(it.prompt, it.answer) },
+    restore = { Captcha(it[0], it[1]) }
+)
 
 fun generateCaptcha(): Captcha {
     val isMath = kotlin.random.Random.nextBoolean()
@@ -217,11 +215,14 @@ fun AlarmScreen(
     keyword: String,
     mode: Int,
     ruleName: String,
+    moreCount: Int = 0,
+    captchaKey: Long = 0L,
     onAcknowledge: () -> Unit
 ) {
-    var captchaAnswer by remember { mutableStateOf("") }
-    val isFollowUp = mode == ActiveAlarmService.MODE_SCHEDULE_START_FOLLOWUP || mode == ActiveAlarmService.MODE_SCHEDULE_END_FOLLOWUP
-    val captcha = remember { generateCaptcha() }
+    // Saved across rotation; a new alarm (new captchaKey) gets a fresh question.
+    var captchaAnswer by rememberSaveable(captchaKey) { mutableStateOf("") }
+    val isFollowUp = isFollowUpMode(mode)
+    val captcha = rememberSaveable(captchaKey, saver = captchaSaver) { generateCaptcha() }
     val isAcknowledgeEnabled = if (isFollowUp) captchaAnswer.equals(captcha.answer, ignoreCase = true) else true
 
     val darkColor = Color(0xFF1C1B1F)
@@ -314,6 +315,7 @@ fun AlarmScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .align(Alignment.TopCenter)
+                        .verticalScroll(rememberScrollState())
                         .padding(top = 42.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
@@ -455,6 +457,17 @@ fun AlarmScreen(
                                 )
                             }
                         }
+                    }
+
+                    if (moreCount > 0) {
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Text(
+                            text = "+$moreCount more",
+                            color = darkColor,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center
+                        )
                     }
 
                     Spacer(modifier = Modifier.height(24.dp))
