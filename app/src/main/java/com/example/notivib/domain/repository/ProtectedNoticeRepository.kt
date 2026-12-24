@@ -1,7 +1,9 @@
 package com.example.notivib.domain.repository
 
 import android.content.Context
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.notivib.framework.utils.ReminderDiagnostics
@@ -14,7 +16,10 @@ import org.json.JSONObject
 import javax.inject.Inject
 import javax.inject.Singleton
 
-private val Context.protectedNoticesDataStore by preferencesDataStore(name = "protected_notices_prefs")
+private val Context.protectedNoticesDataStore by preferencesDataStore(
+    name = "protected_notices_prefs",
+    corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() }
+)
 
 data class ProtectedNotice(
     val key: String,          // "<packageName>|<conversationOrTitle>", unique per copy

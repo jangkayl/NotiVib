@@ -3,12 +3,16 @@ package com.example.notivib.domain.repository
 import android.content.Context
 import android.os.Build
 import androidx.annotation.RequiresApi
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import org.json.JSONArray
@@ -19,7 +23,10 @@ import java.time.format.DateTimeFormatter
 import javax.inject.Inject
 import javax.inject.Singleton
 
-private val Context.logsDataStore by preferencesDataStore(name = "notification_logs_prefs")
+private val Context.logsDataStore by preferencesDataStore(
+    name = "notification_logs_prefs",
+    corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() }
+)
 
 data class NotificationLog(
     val date: String,
@@ -38,7 +45,10 @@ class NotificationLogRepository @Inject constructor(@ApplicationContext private 
     private val SYSTEM_LOGS_KEY = stringPreferencesKey("system_logs")
     private val CONNECTION_LOGS_KEY = stringPreferencesKey("connection_logs")
 
-    private val scope = CoroutineScope(Dispatchers.IO)
+    // Log writes are best-effort: a full disk or I/O error must never take the app down.
+    private val scope = CoroutineScope(
+        SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, e -> e.printStackTrace() }
+    )
 
     val logs: StateFlow<List<NotificationLog>> = context.logsDataStore.data.map { prefs ->
         parseInterceptLogs(prefs[INTERCEPT_LOGS_KEY] ?: "[]")

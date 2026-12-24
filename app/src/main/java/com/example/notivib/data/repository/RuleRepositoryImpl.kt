@@ -41,6 +41,11 @@ class RuleRepositoryImpl @Inject constructor(
         }
     }
 
+    override suspend fun saveRules(rules: List<AlarmRule>) {
+        dataStore.saveRules(rules)
+        logRepository.addSystemLog("[Engine Diagnostic] Rules Imported: ${rules.size} rule(s)")
+    }
+
     override suspend fun deleteRule(ruleId: String) {
         val existingRules = dataStore.rulesFlow.firstOrNull() ?: emptyList()
         val deletedRule = existingRules.find { it.id == ruleId }

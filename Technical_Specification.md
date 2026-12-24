@@ -50,7 +50,9 @@ Pure Kotlin modules containing core business logic. No Android framework depende
 
 - **Data Persistence**:
   - `RulesDataStore` — Preferences DataStore with manual JSON serialization/deserialization of `AlarmRule` list. Supports atomic read-modify-write operations. All fields are backward-compatible using `optString`/`optBoolean`/`optInt` for graceful migration.
-  - `RuleRepositoryImpl` — Thin wrapper exposing DataStore as `RuleRepository` interface.
+  - `RuleRepositoryImpl` — Thin wrapper exposing DataStore as `RuleRepository` interface. `saveRules(rules)` merges a whole import by id in one DataStore edit.
+  - **Corruption handling** — Unreadable stored rules JSON reads as "no rules", but the raw text is copied to the `rules_unreadable_backup` key before any write replaces it. A corrupt rules file is replaced with preferences that already carry the ISO-days-migrated flag (otherwise `migrateIfNeeded` would shift newly created rules' days). The logs and protected-notices stores are replaced with empty preferences. Log writes run on a `SupervisorJob` scope with an exception handler, and the startup migration is guarded, so I/O failures cannot crash the app. Stored rules are never validated on load.
+  - **Rule validation / import** — `AlarmRule.validationError()` (`domain/model/RuleValidation.kt`): non-blank id, start/end 0..1440 (1440 = end of day), non-empty `activeDays` within 1..7, custom window keys 1..7 with minutes 0..1440. `RuleSerialization.parseRule`/`serializeRule` handle a single rule. `ImportRulesUseCase` has `preview(json)` (parse + validate, counts of new/replaced/muting rules, no writes), `commit(preview)` (one `saveRules` call) and `invoke(json)` (both). Any invalid rule rejects the whole file with a reason; duplicate ids in a file: last wins.
   - `ProtectedNoticeRepository` — Preferences DataStore (`protected_notices_prefs`) storing up to 40 protected notifications. Caps storage by dropping oldest entries and logging eviction.
 
 - **Services**:

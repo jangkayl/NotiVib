@@ -15,6 +15,7 @@ import java.time.LocalDate
 class FakeRuleRepository(private val rulesList: List<AlarmRule>) : RuleRepository {
     override fun getRules() = flowOf(rulesList)
     override suspend fun saveRule(rule: AlarmRule) {}
+    override suspend fun saveRules(rules: List<AlarmRule>) {}
     override suspend fun deleteRule(ruleId: String) {}
 }
 
