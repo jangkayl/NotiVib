@@ -34,17 +34,15 @@ Pure Kotlin modules containing core business logic. No Android framework depende
     - Per-app or "ANY" app targeting
     - Trigger keyword chip/tag matching (title + text) with delimiter-aware parsing (`|||` delimiter, `,` legacy fallback)
     - Ignored keyword chip/tag exclusion (`|||` delimiter, `,` legacy fallback)
-    - Time window evaluation (including overnight spans)
-    - Custom per-day time windows
-    - Active day filtering
+    - Schedule evaluation via the single shared definition in `RuleSchedule.kt` (`isActiveAt`: windows belong to their start day, overnight windows spill into the next day, end minute inclusive, start == end or 0-1440 = all day; custom per-day windows via `windowFor`). The clock comes from an injected `NowProvider`.
     - Focus-mode muting outside schedules (`muteOutsideSchedule`)
   - `SaveRuleUseCase` — Persists a rule to DataStore
   - `DeleteRuleUseCase` — Removes a rule by ID
   - `GetRulesUseCase` — Returns reactive Flow of all rules
 
 - **Managers**:
-  - `ScheduleManager` — Evaluates all rules to determine if interception should be active. Schedules `AlarmManager` exact alarms for the next schedule state transition. Returns `true` if any rule is currently active OR any rule has `muteOutsideSchedule` enabled.
-  - `ScheduleReminderManager` — Schedules start/end reminder notifications for rules with `remindSchedule` enabled. Uses per-rule request codes derived from rule ID hash. Falls back to inexact alarms when `canScheduleExactAlarms()` is false. Tracks each armed reminder's expected trigger time via `ReminderStateStore` and exposes `rescheduleAll(context, rules)`, which detects reminders that silently failed to fire (logged as `MISSED`) before re-arming every rule. All reminder lifecycle events (`Armed`/`Fired`/`FAILED`/`DROPPED`/`MISSED`) are written to the system log via `ReminderDiagnostics`, prefixed `[Reminder]`.
+  - `ScheduleManager` — Evaluates all rules (using `isActiveAt` and `occurrences`, offsets -1..7) to determine if interception should be active. Schedules `AlarmManager` exact alarms for the next schedule state transition. Returns `true` if any rule is currently active OR any rule has `muteOutsideSchedule` enabled.
+  - `ScheduleReminderManager` — Schedules start/end reminder notifications for rules with `remindSchedule` enabled. Boundaries come from `nextReminderBoundaries` (an END is skipped if the rule is still active a minute later, a START if it was active a minute earlier, so back-to-back windows and all-day-everyday rules do not ring). Uses per-rule request codes derived from rule ID hash. Falls back to inexact alarms when `canScheduleExactAlarms()` is false. Tracks each armed reminder's expected trigger time via `ReminderStateStore` and exposes `rescheduleAll(context, rules)`, which detects reminders that silently failed to fire (logged as `MISSED`) before re-arming every rule. All reminder lifecycle events (`Armed`/`Fired`/`FAILED`/`DROPPED`/`MISSED`) are written to the system log via `ReminderDiagnostics`, prefixed `[Reminder]`.
   - `ProtectedNoticeManager` — Manages a single ongoing native status notification (fixed id 3, `IMPORTANCE_DEFAULT` channel, no sound/vibration) summarizing pending protected messages newest-first via `NotificationCompat.BigTextStyle`. Tapping the notification opens NotiVib directly into the `ProtectedNoticesScreen` with full, unclipped message details and direct app deep links. "Acknowledge all" action clears all pending notices from the notification drawer. `refresh(context, notices)` rebuilds/cancels the status notification from the current repository state and cleans up any legacy notifications. `acknowledgeSingle(context, key)` dismisses a specific notice and refreshes the notification.
 
 ### 3. Data & Framework Layer
@@ -112,8 +110,7 @@ Notification arrives
     → Yes → EvaluateNotificationUseCase.evaluate()
         → For each active rule:
             → matchApp? No → skip
-            → Active day? No → set pendingMute if muteOutsideSchedule → skip
-            → Within time window?
+            → rule.isActiveAt(now)? (RuleSchedule.kt: day-of-start window, plus yesterday's overnight spill-over)
                 → Yes → keyword match?
                     → Yes → ignored keyword match?
                         → No → return TriggerAlarm ✓

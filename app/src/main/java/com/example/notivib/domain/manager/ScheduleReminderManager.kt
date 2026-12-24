@@ -7,6 +7,7 @@ import android.content.Intent
 import android.os.Build
 import android.util.Log
 import com.example.notivib.domain.model.AlarmRule
+import com.example.notivib.domain.model.nextReminderBoundaries
 import com.example.notivib.framework.receiver.ScheduleReminderReceiver
 import com.example.notivib.framework.utils.ReminderDiagnostics
 import com.example.notivib.framework.utils.ReminderStateStore
@@ -26,41 +27,7 @@ object ScheduleReminderManager {
         }
 
         val now = LocalDateTime.now()
-        var nextStart: LocalDateTime? = null
-        var nextEnd: LocalDateTime? = null
-
-        // Check the next 8 days to find the next start and end times
-        for (offset in 0..7) {
-            val targetDay = now.plusDays(offset.toLong())
-            val dayOfWeek = targetDay.dayOfWeek.value
-
-            if (rule.activeDays.contains(dayOfWeek)) {
-                val startMin = getStartMinute(rule, dayOfWeek)
-                // Built via atStartOfDay().plusMinutes(...) rather than withHour/withMinute so
-                // a full-day rule's end minute of 1440 doesn't throw DateTimeException
-                // (withHour(24) is invalid).
-                val start = targetDay.toLocalDate().atStartOfDay().plusMinutes(startMin.toLong())
-
-                val endMin = getEndMinute(rule, dayOfWeek)
-                var end = targetDay.toLocalDate().atStartOfDay().plusMinutes(endMin.toLong())
-
-                if (startMin > endMin) {
-                    end = end.plusDays(1)
-                }
-
-                var nowMinute = now.withSecond(0).withNano(0)
-                if (isRescheduling) {
-                    nowMinute = nowMinute.plusMinutes(1)
-                }
-
-                if (!start.isBefore(nowMinute) && (nextStart == null || start.isBefore(nextStart))) {
-                    nextStart = start
-                }
-                if (!end.isBefore(nowMinute) && (nextEnd == null || end.isBefore(nextEnd))) {
-                    nextEnd = end
-                }
-            }
-        }
+        val (nextStart, nextEnd) = rule.nextReminderBoundaries(if (isRescheduling) now.plusMinutes(1) else now)
 
         if (nextStart != null) {
             arm(context, rule, isStart = true, triggerAt = nextStart, forceLog = forceLog)
@@ -210,22 +177,6 @@ object ScheduleReminderManager {
         if (forceLog) {
             val count = rules.count { it.remindSchedule && it.isActive && it.activeDays.isNotEmpty() }
             ReminderDiagnostics.log(context, "[Reminder] Re-arm sweep complete: $count rule(s) with reminders")
-        }
-    }
-
-    private fun getStartMinute(rule: AlarmRule, day: Int): Int {
-        return if (rule.hasCustomTimeWindows && rule.customTimeWindows.containsKey(day)) {
-            rule.customTimeWindows[day]!!.startTimeMinute
-        } else {
-            rule.startTimeMinute
-        }
-    }
-
-    private fun getEndMinute(rule: AlarmRule, day: Int): Int {
-        return if (rule.hasCustomTimeWindows && rule.customTimeWindows.containsKey(day)) {
-            rule.customTimeWindows[day]!!.endTimeMinute
-        } else {
-            rule.endTimeMinute
         }
     }
 }

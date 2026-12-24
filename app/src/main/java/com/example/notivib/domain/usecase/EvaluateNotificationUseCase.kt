@@ -3,7 +3,9 @@ package com.example.notivib.domain.usecase
 import com.example.notivib.domain.model.AlarmRule
 import com.example.notivib.domain.repository.RuleRepository
 import kotlinx.coroutines.flow.firstOrNull
-import java.time.LocalTime
+import com.example.notivib.domain.model.isActiveAt
+import com.example.notivib.domain.util.NowProvider
+import java.time.LocalDateTime
 import javax.inject.Inject
 
 sealed class EvaluationResult {
@@ -13,20 +15,18 @@ sealed class EvaluationResult {
 }
 
 class EvaluateNotificationUseCase @Inject constructor(
-    private val repository: RuleRepository
+    private val repository: RuleRepository,
+    private val nowProvider: NowProvider = NowProvider { LocalDateTime.now() }
 ) {
     suspend fun evaluate(packageName: String, appName: String, title: String, text: String): EvaluationResult {
         val rules = repository.getRules().firstOrNull() ?: return EvaluationResult.Ignore
-        val now = LocalTime.now()
-        val currentMinutes = now.hour * 60 + now.minute
+        val now = nowProvider.now()
 
         var pendingMute: EvaluationResult.Mute? = null
         var isAnyRuleActiveForApp = false
 
         for (rule in rules) {
             if (!rule.isActive) continue
-            val currentDay = java.time.LocalDate.now().dayOfWeek.value
-            
             val isAnyApp = rule.targetPackage == "ANY" || rule.targetPackage.isEmpty()
             val matchApp = isAnyApp || (
                            packageName.equals(rule.targetPackage, ignoreCase = true) ||
@@ -34,34 +34,7 @@ class EvaluateNotificationUseCase @Inject constructor(
 
             if (!matchApp) continue
 
-            if (!rule.activeDays.contains(currentDay)) {
-                if (rule.muteOutsideSchedule && !isAnyApp) {
-                    pendingMute = EvaluationResult.Mute(rule)
-                }
-                continue
-            }
-
-            val startMinute = if (rule.hasCustomTimeWindows && rule.customTimeWindows.containsKey(currentDay)) {
-                rule.customTimeWindows[currentDay]!!.startTimeMinute
-            } else {
-                rule.startTimeMinute
-            }
-
-            val endMinute = if (rule.hasCustomTimeWindows && rule.customTimeWindows.containsKey(currentDay)) {
-                rule.customTimeWindows[currentDay]!!.endTimeMinute
-            } else {
-                rule.endTimeMinute
-            }
-
-            val isWithinTime = if (startMinute == 0 && endMinute == 1440) {
-                true
-            } else if (startMinute < endMinute) {
-                currentMinutes in startMinute..endMinute
-            } else if (startMinute > endMinute) {
-                currentMinutes >= startMinute || currentMinutes <= endMinute
-            } else {
-                true
-            }
+            val isWithinTime = rule.isActiveAt(now)
 
             if (isWithinTime) {
                 isAnyRuleActiveForApp = true // Mark that the app has an active rule right now

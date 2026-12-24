@@ -7,6 +7,8 @@ import android.content.Intent
 import android.os.Build
 import android.util.Log
 import com.example.notivib.domain.model.AlarmRule
+import com.example.notivib.domain.model.isActiveAt
+import com.example.notivib.domain.model.occurrences
 import com.example.notivib.framework.receiver.ScheduleReceiver
 import com.example.notivib.framework.utils.ReminderDiagnostics
 import java.time.LocalDateTime
@@ -15,8 +17,6 @@ import java.time.ZoneId
 object ScheduleManager {
     fun evaluateAndSchedule(context: Context, rules: List<AlarmRule>): Boolean {
         val now = LocalDateTime.now()
-        val currentMinutes = now.hour * 60 + now.minute
-        val currentDay = now.dayOfWeek.value
 
         var isAnyRuleActive = false
         var nextEventTime: LocalDateTime? = null
@@ -29,63 +29,14 @@ object ScheduleManager {
         }
 
         for (rule in activeRules) {
-            val ruleStartsToday = rule.activeDays.contains(currentDay)
-            val todayStart = getStartMinute(rule, currentDay)
-            val todayEnd = getEndMinute(rule, currentDay)
-            val isFullDay = todayStart == 0 && todayEnd == 1440 || todayStart == todayEnd
-
-            var ruleIsActiveRightNow = false
-            
-            if (ruleStartsToday) {
-                if (isFullDay) {
-                    ruleIsActiveRightNow = true
-                } else if (todayStart < todayEnd) {
-                    ruleIsActiveRightNow = currentMinutes in todayStart..todayEnd
-                } else if (todayStart > todayEnd) {
-                    ruleIsActiveRightNow = currentMinutes >= todayStart || currentMinutes <= todayEnd
-                }
-            } else {
-                // Check if it started yesterday and spans into today
-                val yesterday = now.minusDays(1).dayOfWeek.value
-                val yesterdayStart = getStartMinute(rule, yesterday)
-                val yesterdayEnd = getEndMinute(rule, yesterday)
-                if (rule.activeDays.contains(yesterday) && yesterdayStart > yesterdayEnd && currentMinutes <= yesterdayEnd) {
-                    ruleIsActiveRightNow = true
-                }
-            }
-
-            if (ruleIsActiveRightNow) {
+            if (rule.isActiveAt(now)) {
                 isAnyRuleActive = true
             }
 
-            // Calculate next start time and next end time to find the next event
-            // We must check upcoming days because each day can have a different time window
-            for (offset in 0..7) {
-                val targetDay = now.plusDays(offset.toLong())
-                val dayOfWeek = targetDay.dayOfWeek.value
-                
-                if (rule.activeDays.contains(dayOfWeek)) {
-                    val startMin = getStartMinute(rule, dayOfWeek)
-                    // Built via atStartOfDay().plusMinutes(...) rather than withHour/withMinute so
-                    // a full-day rule's end minute of 1440 doesn't throw DateTimeException
-                    // (withHour(24) is invalid).
-                    val nextStart = targetDay.toLocalDate().atStartOfDay().plusMinutes(startMin.toLong())
-
-                    val endMin = getEndMinute(rule, dayOfWeek)
-                    var nextEnd = targetDay.toLocalDate().atStartOfDay().plusMinutes(endMin.toLong())
-                    if (startMin > endMin) {
-                        nextEnd = nextEnd.plusDays(1)
-                    }
-
-                    if (nextStart.isAfter(now)) {
-                        if (nextEventTime == null || nextStart.isBefore(nextEventTime)) {
-                            nextEventTime = nextStart
-                        }
-                    }
-                    if (nextEnd.isAfter(now)) {
-                        if (nextEventTime == null || nextEnd.isBefore(nextEventTime)) {
-                            nextEventTime = nextEnd
-                        }
+            for ((start, end) in rule.occurrences(now.toLocalDate())) {
+                for (event in listOf(start, end)) {
+                    if (event.isAfter(now) && (nextEventTime == null || event.isBefore(nextEventTime))) {
+                        nextEventTime = event
                     }
                 }
             }
@@ -98,22 +49,6 @@ object ScheduleManager {
         } ?: cancelAlarm(context)
 
         return isAnyRuleActive || hasMuteRules
-    }
-
-    private fun getStartMinute(rule: AlarmRule, day: Int): Int {
-        return if (rule.hasCustomTimeWindows && rule.customTimeWindows.containsKey(day)) {
-            rule.customTimeWindows[day]!!.startTimeMinute
-        } else {
-            rule.startTimeMinute
-        }
-    }
-
-    private fun getEndMinute(rule: AlarmRule, day: Int): Int {
-        return if (rule.hasCustomTimeWindows && rule.customTimeWindows.containsKey(day)) {
-            rule.customTimeWindows[day]!!.endTimeMinute
-        } else {
-            rule.endTimeMinute
-        }
     }
 
     private fun scheduleAlarm(context: Context, time: LocalDateTime) {

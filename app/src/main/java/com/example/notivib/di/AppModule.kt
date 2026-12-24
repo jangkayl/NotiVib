@@ -5,11 +5,13 @@ import com.example.notivib.data.local.RulesDataStore
 import com.example.notivib.data.repository.RuleRepositoryImpl
 import com.example.notivib.domain.repository.NotificationLogRepository
 import com.example.notivib.domain.repository.RuleRepository
+import com.example.notivib.domain.util.NowProvider
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import java.time.LocalDateTime
 import javax.inject.Singleton
 
 @Module
@@ -30,4 +32,7 @@ object AppModule {
     ): RuleRepository {
         return RuleRepositoryImpl(dataStore, logRepository)
     }
+
+    @Provides
+    fun provideNowProvider(): NowProvider = NowProvider { LocalDateTime.now() }
 }
