@@ -71,7 +71,14 @@ object AlarmFallbackNotifier {
                 .setFullScreenIntent(screen, true)
                 .setTimeoutAfter(ALARM_AUTO_STOP_MILLIS)
                 .setDeleteIntent(expirePendingIntent(context))
-                .addAction(android.R.drawable.ic_menu_close_clear_cancel, "ACKNOWLEDGE", stopPendingIntent(context, entry))
+                .apply {
+                    // Follow-ups are acknowledged through the captcha on the alarm screen only.
+                    if (isFollowUpMode(entry.mode)) {
+                        addAction(android.R.drawable.ic_menu_view, "Open", screen)
+                    } else {
+                        addAction(android.R.drawable.ic_menu_close_clear_cancel, "ACKNOWLEDGE", stopPendingIntent(context, entry))
+                    }
+                }
                 .build()
                 .also { if (!vibrationOnly) it.flags = it.flags or Notification.FLAG_INSISTENT }
             manager.notify(FALLBACK_NOTIFICATION_ID, notification)
