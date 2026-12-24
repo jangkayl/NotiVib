@@ -398,6 +398,7 @@ fun RulesListScreen(
                                             ignoredKeywords = obj.optString("ignoredKeywords", ""),
                                             ringAlarm = obj.optBoolean("ringAlarm", true),
                                             protectNotification = obj.optBoolean("protectNotification", false),
+                                            matchWholeWord = obj.optBoolean("matchWholeWord", false),
                                             hasCustomTimeWindows = obj.optBoolean("hasCustomTimeWindows", false),
                                             customTimeWindows = obj.optJSONObject("customTimeWindows")?.let { customWindowsObj ->
                                                 val map = mutableMapOf<Int, com.example.notivib.domain.model.TimeWindow>()
@@ -1043,6 +1044,7 @@ fun RuleCard(rule: AlarmRule, onDelete: (AlarmRule) -> Unit, onEdit: (AlarmRule)
                                     put("ignoredKeywords", rule.ignoredKeywords)
                                     put("ringAlarm", rule.ringAlarm)
                                     put("protectNotification", rule.protectNotification)
+                                    put("matchWholeWord", rule.matchWholeWord)
                                     put("activeDays", org.json.JSONArray(rule.activeDays))
                                     put("hasCustomTimeWindows", rule.hasCustomTimeWindows)
                                     val customWindowsObj = org.json.JSONObject()

@@ -168,7 +168,8 @@ class InterceptorService : NotificationListenerService() {
 
                     when (evaluationResult) {
                         is com.example.notivib.domain.usecase.EvaluationResult.TriggerAlarm -> {
-                            if (evaluationResult.rule.protectNotification) {
+                            val protectRule = evaluationResult.protectRule
+                            if (protectRule != null) {
                                 val key = "$packageName|${conversationTitle.ifEmpty { title }}"
                                 val existing = protectedNoticeRepository.getAll().find { it.key == key }
                                 val action = if (existing != null) "Updated" else "Posted"
@@ -180,7 +181,7 @@ class InterceptorService : NotificationListenerService() {
                                     title = title.ifEmpty { "No Title" },
                                     text = fullText.ifEmpty { "No Content" },
                                     timeMillis = System.currentTimeMillis(),
-                                    ruleName = evaluationResult.rule.ruleName
+                                    ruleName = protectRule.ruleName
                                 )
                                 val updated = protectedNoticeRepository.upsert(notice)
                                 ProtectedNoticeManager.refresh(this@InterceptorService, updated)
@@ -188,22 +189,23 @@ class InterceptorService : NotificationListenerService() {
                                 val displayTitle = title.ifEmpty { "No Title" }
                                 ReminderDiagnostics.log(
                                     this@InterceptorService,
-                                    "[Protect] $action \"$displayApp: $displayTitle\" (${evaluationResult.rule.ruleName})"
+                                    "[Protect] $action \"$displayApp: $displayTitle\" (${protectRule.ruleName})"
                                 )
                             }
 
-                            if (evaluationResult.rule.ringAlarm && !ActiveAlarmService.isAlarmRunning) {
-                                val matchedKwDisplay = if (evaluationResult.matchedKeywords.isNotEmpty()) {
-                                    evaluationResult.matchedKeywords.joinToString(", ")
+                            val ringMatch = evaluationResult.ringMatch
+                            if (ringMatch != null && !ActiveAlarmService.isAlarmRunning) {
+                                val matchedKwDisplay = if (ringMatch.matchedKeywords.isNotEmpty()) {
+                                    ringMatch.matchedKeywords.joinToString(", ")
                                 } else {
-                                    val parsed = com.example.notivib.domain.model.parseKeywords(evaluationResult.rule.keyword)
+                                    val parsed = com.example.notivib.domain.model.parseKeywords(ringMatch.rule.keyword)
                                     if (parsed.isNotEmpty()) parsed.joinToString(", ") else "Any"
                                 }
                                 triggerAlarm(
                                     appName = appName.ifEmpty { packageName },
                                     keyword = matchedKwDisplay,
-                                    vibrationOnly = evaluationResult.rule.vibrationOnly,
-                                    ruleName = evaluationResult.rule.ruleName
+                                    vibrationOnly = ringMatch.rule.vibrationOnly,
+                                    ruleName = ringMatch.rule.ruleName
                                 )
                             }
                         }

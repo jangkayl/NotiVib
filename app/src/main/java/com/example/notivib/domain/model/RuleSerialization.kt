@@ -34,6 +34,7 @@ object RuleSerialization {
             obj.put("ignoredKeywords", rule.ignoredKeywords)
             obj.put("ringAlarm", rule.ringAlarm)
             obj.put("protectNotification", rule.protectNotification)
+            obj.put("matchWholeWord", rule.matchWholeWord)
             obj.put("activeDays", JSONArray(rule.activeDays))
             obj.put("hasCustomTimeWindows", rule.hasCustomTimeWindows)
             val customWindowsObj = JSONObject()
@@ -77,6 +78,7 @@ object RuleSerialization {
                     ignoredKeywords = obj.optString("ignoredKeywords", ""),
                     ringAlarm = obj.optBoolean("ringAlarm", true),
                     protectNotification = obj.optBoolean("protectNotification", false),
+                    matchWholeWord = obj.optBoolean("matchWholeWord", false),
                     hasCustomTimeWindows = obj.optBoolean("hasCustomTimeWindows", false),
                     customTimeWindows = obj.optJSONObject("customTimeWindows")?.let { customWindowsObj ->
                         val map = mutableMapOf<Int, com.example.notivib.domain.model.TimeWindow>()

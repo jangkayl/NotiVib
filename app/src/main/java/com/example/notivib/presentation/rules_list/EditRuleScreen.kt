@@ -127,8 +127,8 @@ fun EditRuleScreen(
 
     val initialKeywordParsed = remember(rule) { com.example.notivib.domain.model.parseKeywords(rule?.keyword ?: "") }
     val initialIgnoredParsed = remember(rule) { com.example.notivib.domain.model.parseKeywords(rule?.ignoredKeywords ?: "") }
-    val currentKeywordString = keywordChips.joinToString("|||")
-    val currentIgnoredString = ignoredKeywordChips.joinToString("|||")
+    val currentKeywordString = com.example.notivib.domain.model.joinKeywords(keywordChips)
+    val currentIgnoredString = com.example.notivib.domain.model.joinKeywords(ignoredKeywordChips)
     val effectiveKeywordChips: List<String> = if (interceptAll) emptyList() else keywordChips
     val effectiveIgnoredKeywordChips: List<String> = if (interceptAll) emptyList() else ignoredKeywordChips
     val initialInterceptAll = rule == null || rule.keyword.isBlank()
@@ -179,7 +179,7 @@ fun EditRuleScreen(
             id = rule?.id,
             ruleName = ruleName,
             targetPackage = targetPackage,
-            keyword = effectiveKeywordChips.joinToString("|||"),
+            keyword = com.example.notivib.domain.model.joinKeywords(effectiveKeywordChips),
             startTimeMinute = startTimeMinute,
             endTimeMinute = endTimeMinute,
             vibrationOnly = vibrationOnly,
@@ -189,9 +189,10 @@ fun EditRuleScreen(
             customTimeWindows = customTimeWindows,
             muteOutsideSchedule = muteOutsideSchedule,
             remindSchedule = remindSchedule,
-            ignoredKeywords = effectiveIgnoredKeywordChips.joinToString("|||"),
+            ignoredKeywords = com.example.notivib.domain.model.joinKeywords(effectiveIgnoredKeywordChips),
             ringAlarm = ringAlarm,
-            protectNotification = protectNotification
+            protectNotification = protectNotification,
+            matchWholeWord = rule?.matchWholeWord ?: false
         )
         onNavigateBack()
     }
@@ -358,8 +359,9 @@ fun EditRuleScreen(
                         val isExactDuplicate = existingRules.any { 
                             it.id != rule?.id &&
                             it.targetPackage == targetPackage &&
-                            it.keyword == effectiveKeywordChips.joinToString("|||") &&
-                            it.ignoredKeywords == effectiveIgnoredKeywordChips.joinToString("|||") &&
+                            it.keyword == com.example.notivib.domain.model.joinKeywords(effectiveKeywordChips) &&
+                            it.ignoredKeywords == com.example.notivib.domain.model.joinKeywords(effectiveIgnoredKeywordChips) &&
+                            it.matchWholeWord == (rule?.matchWholeWord ?: false) &&
                             it.activeDays == activeDays &&
                             it.startTimeMinute == startTimeMinute &&
                             it.endTimeMinute == endTimeMinute &&

@@ -26,16 +26,17 @@ The application strictly adheres to **Clean Architecture** combined with **MVVM*
 Pure Kotlin modules containing core business logic. No Android framework dependencies.
 
 - **Models**:
-  - `AlarmRule` — Complete rule definition with 17 fields including schedule, keywords, ignored keywords, mute mode, ring alarm flag, protect notification flag, and custom time windows per day.
+  - `AlarmRule` — Complete rule definition with 17 fields including schedule, keywords, ignored keywords, mute mode, ring alarm flag, protect notification flag, `matchWholeWord` (per-rule whole-word keyword matching, default off, absent in old JSON), and custom time windows per day. `joinKeywords` is the inverse of `parseKeywords`: a lone keyword containing a comma is saved with a trailing `|||` so it is not re-split.
   - `TimeWindow` — Per-day custom start/end time (minute-of-day).
 
 - **Use Cases**:
-  - `EvaluateNotificationUseCase` — Core evaluation engine. Checks incoming notifications against all active rules. Returns `TriggerAlarm`, `Mute`, or `Ignore`. Supports:
+  - `EvaluateNotificationUseCase` — Core evaluation engine. Checks incoming notifications against all active rules. Returns `TriggerAlarm`, `Mute`, or `Ignore`. `TriggerAlarm` carries every matching rule (`matches: List<RuleMatch>`), so a protect-only rule listed before a ring rule no longer hides the ring rule. The interceptor performs `protectRule` (first match with protect on) and `ringRule` (an audible rule beats a vibration-only one) independently; `rule` and `matchedKeywords` are the first match. Supports:
     - Per-app or "ANY" app targeting
     - Trigger keyword chip/tag matching (title + text) with delimiter-aware parsing (`|||` delimiter, `,` legacy fallback)
     - Ignored keyword chip/tag exclusion (`|||` delimiter, `,` legacy fallback)
+    - Unicode-insensitive comparison: title, text and keywords are NFKC-normalized and lowercased for matching only (`TextNormalizer.kt`); stored and displayed text is unchanged. Substring matching by default; with `matchWholeWord` a match must sit at a text edge or next to a non-letter/digit character.
     - Schedule evaluation via the single shared definition in `RuleSchedule.kt` (`isActiveAt`: windows belong to their start day, overnight windows spill into the next day, end minute inclusive, start == end or 0-1440 = all day; custom per-day windows via `windowFor`). The clock comes from an injected `NowProvider`.
-    - Focus-mode muting outside schedules (`muteOutsideSchedule`)
+    - Focus-mode muting outside schedules (`muteOutsideSchedule`). Any match beats mute; only an app-specific rule currently inside its schedule suppresses muting ("Any app" rules never do).
   - `SaveRuleUseCase` — Persists a rule to DataStore
   - `DeleteRuleUseCase` — Removes a rule by ID
   - `GetRulesUseCase` — Returns reactive Flow of all rules
@@ -111,11 +112,13 @@ Notification arrives
         → For each active rule:
             → matchApp? No → skip
             → rule.isActiveAt(now)? (RuleSchedule.kt: day-of-start window, plus yesterday's overnight spill-over)
-                → Yes → keyword match?
+                → Yes → (app-specific rule? mark app as active) keyword match?
                     → Yes → ignored keyword match?
-                        → No → return TriggerAlarm ✓
+                        → No → add to matches ✓ (continue with remaining rules)
                         → Yes → skip (ignored)
                     → No → skip
-                → No → set pendingMute if muteOutsideSchedule
+                → No → set pendingMute if muteOutsideSchedule (app-specific rules only)
+        → Any matches → return TriggerAlarm(matches)
+        → App-specific rule active → Ignore
         → Return pendingMute or Ignore
 ```

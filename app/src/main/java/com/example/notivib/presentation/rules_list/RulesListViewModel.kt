@@ -92,19 +92,21 @@ class RulesListViewModel @Inject constructor(
         remindSchedule: Boolean = false,
         ignoredKeywords: String = "",
         ringAlarm: Boolean = true,
-        protectNotification: Boolean = false
+        protectNotification: Boolean = false,
+        matchWholeWord: Boolean = false
     ) {
         val ruleId = id ?: java.util.UUID.randomUUID().toString()
         val triggerList = com.example.notivib.domain.model.parseKeywords(keyword)
             .distinctBy { it.lowercase() }
         val triggerLower = triggerList.map { it.lowercase() }.toSet()
 
-        val deduplicatedKeyword = triggerList.joinToString("|||")
+        val deduplicatedKeyword = com.example.notivib.domain.model.joinKeywords(triggerList)
 
-        val deduplicatedIgnored = com.example.notivib.domain.model.parseKeywords(ignoredKeywords)
-            .distinctBy { it.lowercase() }
-            .filter { !triggerLower.contains(it.lowercase()) }
-            .joinToString("|||")
+        val deduplicatedIgnored = com.example.notivib.domain.model.joinKeywords(
+            com.example.notivib.domain.model.parseKeywords(ignoredKeywords)
+                .distinctBy { it.lowercase() }
+                .filter { !triggerLower.contains(it.lowercase()) }
+        )
 
         viewModelScope.launch {
             saveRuleUseCase(
@@ -124,7 +126,8 @@ class RulesListViewModel @Inject constructor(
                     remindSchedule = remindSchedule,
                     ignoredKeywords = deduplicatedIgnored,
                     ringAlarm = ringAlarm,
-                    protectNotification = protectNotification
+                    protectNotification = protectNotification,
+                    matchWholeWord = matchWholeWord
                 )
             )
             triggerEvaluation()
