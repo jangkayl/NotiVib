@@ -11,6 +11,7 @@ import com.example.notivib.domain.repository.NotificationLogRepository
 import com.example.notivib.domain.usecase.DeleteRuleUseCase
 import com.example.notivib.domain.usecase.ExportRulesUseCase
 import com.example.notivib.domain.usecase.GetRulesUseCase
+import com.example.notivib.domain.usecase.ImportPreview
 import com.example.notivib.domain.usecase.ImportRulesUseCase
 import com.example.notivib.domain.usecase.SaveRuleUseCase
 import com.example.notivib.domain.manager.ScheduleReminderManager
@@ -64,6 +65,12 @@ class RulesListViewModel @Inject constructor(
         initialValue = emptyList()
     )
 
+    val protectedDropped: StateFlow<Int> = protectedNoticeRepository.dropped.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = 0
+    )
+
     fun dismissProtectedNotice(key: String) {
         viewModelScope.launch {
             ProtectedNoticeManager.acknowledgeSingle(context, key)
@@ -92,19 +99,22 @@ class RulesListViewModel @Inject constructor(
         remindSchedule: Boolean = false,
         ignoredKeywords: String = "",
         ringAlarm: Boolean = true,
-        protectNotification: Boolean = false
+        protectNotification: Boolean = false,
+        matchWholeWord: Boolean = false,
+        autoStop: Boolean = false
     ) {
         val ruleId = id ?: java.util.UUID.randomUUID().toString()
         val triggerList = com.example.notivib.domain.model.parseKeywords(keyword)
             .distinctBy { it.lowercase() }
         val triggerLower = triggerList.map { it.lowercase() }.toSet()
 
-        val deduplicatedKeyword = triggerList.joinToString("|||")
+        val deduplicatedKeyword = com.example.notivib.domain.model.joinKeywords(triggerList)
 
-        val deduplicatedIgnored = com.example.notivib.domain.model.parseKeywords(ignoredKeywords)
-            .distinctBy { it.lowercase() }
-            .filter { !triggerLower.contains(it.lowercase()) }
-            .joinToString("|||")
+        val deduplicatedIgnored = com.example.notivib.domain.model.joinKeywords(
+            com.example.notivib.domain.model.parseKeywords(ignoredKeywords)
+                .distinctBy { it.lowercase() }
+                .filter { !triggerLower.contains(it.lowercase()) }
+        )
 
         viewModelScope.launch {
             saveRuleUseCase(
@@ -124,7 +134,9 @@ class RulesListViewModel @Inject constructor(
                     remindSchedule = remindSchedule,
                     ignoredKeywords = deduplicatedIgnored,
                     ringAlarm = ringAlarm,
-                    protectNotification = protectNotification
+                    protectNotification = protectNotification,
+                    matchWholeWord = matchWholeWord,
+                    autoStop = autoStop
                 )
             )
             triggerEvaluation()
@@ -172,18 +184,33 @@ class RulesListViewModel @Inject constructor(
      * Imports rules from a JSON backup string, merging by rule id (existing ids are replaced,
      * new ids are added; existing rules absent from the file are left alone). On success,
      * reschedules reminders for every current rule and returns the number of rules imported.
-     * On failure (malformed JSON), nothing is changed.
+     * On failure (malformed JSON or an invalid rule), nothing is changed.
      */
     fun importRules(json: String, onResult: (Result<Int>) -> Unit) {
         viewModelScope.launch {
-            val result = importRulesUseCase(json)
-            if (result.isSuccess) {
-                triggerEvaluation()
-                val updatedRules = getRulesUseCase().firstOrNull() ?: emptyList()
-                updatedRules.forEach { ScheduleReminderManager.scheduleForRule(context, it) }
-            }
-            onResult(result)
+            onResult(afterImport(importRulesUseCase(json)))
         }
+    }
+
+    /** Parses and validates a backup without saving anything, for a confirmation step. */
+    fun previewImport(json: String, onResult: (Result<ImportPreview>) -> Unit) {
+        viewModelScope.launch { onResult(importRulesUseCase.preview(json)) }
+    }
+
+    /** Saves a rule set returned by [previewImport]. */
+    fun commitImport(preview: ImportPreview, onResult: (Result<Int>) -> Unit) {
+        viewModelScope.launch {
+            onResult(afterImport(importRulesUseCase.commit(preview)))
+        }
+    }
+
+    private suspend fun afterImport(result: Result<Int>): Result<Int> {
+        if (result.isSuccess) {
+            triggerEvaluation()
+            val updatedRules = getRulesUseCase().firstOrNull() ?: emptyList()
+            updatedRules.forEach { ScheduleReminderManager.scheduleForRule(context, it) }
+        }
+        return result
     }
 
     fun clearConnectionLogs() = notificationLogRepository.clearConnectionLogs()

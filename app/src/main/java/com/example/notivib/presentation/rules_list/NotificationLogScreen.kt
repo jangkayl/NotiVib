@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
@@ -29,7 +30,22 @@ import androidx.core.graphics.drawable.toBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.example.notivib.domain.repository.NotificationLog
-import com.example.notivib.presentation.theme.SourceSerif4
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
+import com.example.notivib.presentation.components.NotiVibBottomBar
+import com.example.notivib.presentation.components.rememberSweep
+import com.example.notivib.presentation.components.sweepOut
+import com.example.notivib.presentation.components.vib.VibMascot
+import com.example.notivib.presentation.components.vib.VibMood
+import com.example.notivib.presentation.navigation.Destination
+import com.example.notivib.presentation.theme.Bricolage
+import com.example.notivib.presentation.theme.InstrumentSans
+import com.example.notivib.presentation.theme.LocalIsDarkTheme
+import com.example.notivib.presentation.theme.VibInkDark
+import com.example.notivib.presentation.theme.VibLime
+import com.example.notivib.presentation.theme.notiVibSwitchColors
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
@@ -39,7 +55,10 @@ import java.time.format.DateTimeFormatter
 @Composable
 fun NotificationLogScreen(
     viewModel: RulesListViewModel = hiltViewModel(),
-    onNavigateBack: () -> Unit = {}
+    onNavigateBack: () -> Unit = {},
+    currentDestination: Destination = Destination.Logs,
+    onSelectDestination: (Destination) -> Unit = {},
+    onAddRuleClick: () -> Unit = {}
 ) {
     val logs by viewModel.logs.collectAsState()
     var showTrackedAppsDialog by remember { mutableStateOf(false) }
@@ -48,34 +67,50 @@ fun NotificationLogScreen(
     var searchLogQuery by remember { mutableStateOf("") }
     var displayedLogsCount by remember { mutableStateOf(20) }
     
+    val sweep = rememberSweep(viewModel::clearInterceptLogs)
+    val logListState = rememberLazyListState()
+
     LaunchedEffect(searchLogQuery) {
         displayedLogsCount = 20
     }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = { Text("Notification History", fontFamily = SourceSerif4, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge) },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(com.example.notivib.presentation.theme.icons.arrow_back_ios_new, contentDescription = "Back", tint = Color.White)
-                    }
-                },
-                actions = {
-
-                    IconButton(onClick = { showTrackedAppsDialog = true }) {
-                        Icon(com.example.notivib.presentation.theme.icons.list_alt_add, contentDescription = "Tracked Apps", tint = Color.White)
-                    }
-                    if (logs.isNotEmpty()) {
-                        IconButton(onClick = { viewModel.clearInterceptLogs() }) {
-                            Icon(com.example.notivib.presentation.theme.icons.mop, contentDescription = "Clear All", tint = MaterialTheme.colorScheme.error)
-                        }
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                    titleContentColor = MaterialTheme.colorScheme.onBackground
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.background)
+                    .statusBarsPadding()
+                    .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = onNavigateBack) {
+                    Icon(com.example.notivib.presentation.theme.icons.arrow_back_ios_new, contentDescription = "Back", tint = MaterialTheme.colorScheme.onBackground)
+                }
+                Text(
+                    "History",
+                    fontFamily = Bricolage,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 24.sp,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.weight(1f)
                 )
+                IconButton(onClick = { showTrackedAppsDialog = true }) {
+                    Icon(com.example.notivib.presentation.theme.icons.list_alt_add, contentDescription = "Tracked Apps", tint = MaterialTheme.colorScheme.onBackground)
+                }
+                if (logs.isNotEmpty()) {
+                    IconButton(onClick = sweep::start, enabled = !sweep.isSweeping) {
+                        Icon(com.example.notivib.presentation.theme.icons.mop, contentDescription = "Clear All", tint = MaterialTheme.colorScheme.onBackground)
+                    }
+                }
+            }
+        },
+        bottomBar = {
+            NotiVibBottomBar(
+                currentDestination = currentDestination,
+                onSelectDestination = onSelectDestination,
+                onAddClick = onAddRuleClick
             )
         }
     ) { padding ->
@@ -92,53 +127,83 @@ fun NotificationLogScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
+                .padding(top = padding.calculateTopPadding())
                 .background(MaterialTheme.colorScheme.background)
         ) {
-            OutlinedTextField(
-                value = searchLogQuery,
-                onValueChange = { searchLogQuery = it },
-                label = { Text("Search notifications...") },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                shape = RoundedCornerShape(24.dp),
-                singleLine = true,
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    focusedBorderColor = MaterialTheme.colorScheme.primary,
-                    unfocusedBorderColor = Color.Transparent
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 6.dp)
+                    .height(44.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Search,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
                 )
-            )
+                Spacer(Modifier.width(10.dp))
+                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                    if (searchLogQuery.isEmpty()) {
+                        Text(
+                            text = "Search notifications...",
+                            fontSize = 14.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    BasicTextField(
+                        value = searchLogQuery,
+                        onValueChange = { searchLogQuery = it },
+                        singleLine = true,
+                        textStyle = TextStyle(
+                            fontSize = 14.sp,
+                            color = MaterialTheme.colorScheme.onSurface
+                        ),
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
 
             if (filteredLogs.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(Icons.Outlined.NotificationsOff, contentDescription = null, modifier = Modifier.size(64.dp), tint = Color.White.copy(alpha = 0.5f))
+                        VibMascot(mood = VibMood.CALM, modifier = Modifier.size(160.dp))
                         Spacer(Modifier.height(16.dp))
-                        Text("No notifications recorded yet.", color = Color.White.copy(alpha = 0.5f), style = MaterialTheme.typography.titleMedium)
+                        Text("No notifications recorded yet.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.titleMedium)
                     }
                 }
             } else {
                 LazyColumn(
+                    state = logListState,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(16.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = padding.calculateBottomPadding() + 16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     val visibleLogs = filteredLogs.take(displayedLogsCount)
                     itemsIndexed(visibleLogs, key = { index, log -> "${log.date}_${log.time}_${log.packageName}_${log.title}_$index" }) { index, log ->
-                        LogItemCard(log = log, onDelete = { viewModel.deleteInterceptLog(log) })
+                        Box(Modifier.sweepOut(sweep, index - logListState.firstVisibleItemIndex)) {
+                            LogItemCard(log = log, onDelete = { viewModel.deleteInterceptLog(log) })
+                        }
                     }
                     
                     if (displayedLogsCount < filteredLogs.size) {
                         item {
-                            Box(modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
-                                Button(
-                                    onClick = { displayedLogsCount += 20 },
-                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD9FF0B), contentColor = Color.Black),
-                                    shape = RoundedCornerShape(16.dp)
-                                ) {
-                                    Text("Load More", fontFamily = SourceSerif4, fontWeight = FontWeight.Bold)
-                                }
+                            Button(
+                                onClick = { displayedLogsCount += 20 },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 8.dp)
+                                    .height(50.dp)
+                                    .sweepOut(sweep, visibleLogs.size),
+                                colors = ButtonDefaults.buttonColors(containerColor = VibLime, contentColor = VibInkDark),
+                                shape = RoundedCornerShape(99.dp)
+                            ) {
+                                Text("Load more", fontFamily = InstrumentSans, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                             }
                         }
                     }
@@ -169,42 +234,82 @@ fun TrackedAppsDialog(
     onSave: (Set<String>) -> Unit
 ) {
     val context = LocalContext.current
+    val isDark = LocalIsDarkTheme.current
     var installedApps by remember { mutableStateOf<List<AppInfo>>(emptyList()) }
     var selectedApps by remember { mutableStateOf(initialTrackedApps) }
     var searchQuery by remember { mutableStateOf("") }
     LaunchedEffect(Unit) {
         installedApps = getInstalledApps(context)
     }
-    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
-        Card(
-            modifier = Modifier.fillMaxWidth().fillMaxHeight(0.8f).padding(vertical = 24.dp),
-            shape = RoundedCornerShape(24.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-            elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(0.8f)
+                .padding(horizontal = 20.dp, vertical = 24.dp),
+            shape = RoundedCornerShape(28.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 0.dp
         ) {
-            Column(modifier = Modifier.padding(20.dp).fillMaxSize()) {
+            Column(modifier = Modifier.padding(22.dp).fillMaxSize()) {
                 Text(
-                    text = "Tracked Apps",
-                    style = MaterialTheme.typography.headlineSmall,
+                    text = "Tracked apps",
+                    fontFamily = Bricolage,
+                    fontSize = 22.sp,
+                    lineHeight = 26.sp,
                     fontWeight = FontWeight.ExtraBold,
-                    color = Color.White
+                    color = MaterialTheme.colorScheme.onSurface
                 )
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(4.dp))
                 Text(
                     text = "Select apps to record in your history.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.7f)
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Spacer(Modifier.height(16.dp))
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    label = { Text("Search apps") },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(24.dp),
-                    singleLine = true
-                )
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(14.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(44.dp)
+                        .clip(RoundedCornerShape(99.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Search,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                        if (searchQuery.isEmpty()) {
+                            Text(
+                                text = "Search apps",
+                                fontSize = 14.sp,
+                                lineHeight = 18.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        BasicTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            singleLine = true,
+                            textStyle = TextStyle(
+                                fontSize = 14.sp,
+                                lineHeight = 18.sp,
+                                color = MaterialTheme.colorScheme.onSurface
+                            ),
+                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
                 val filteredApps = remember(installedApps, searchQuery) {
                     installedApps.filter { it.name.contains(searchQuery, ignoreCase = true) }
                         .sortedWith(
@@ -219,29 +324,28 @@ fun TrackedAppsDialog(
                         .clickable {
                             selectedApps = if (isAllSelected) selectedApps - "ALL_APPS" else selectedApps + "ALL_APPS"
                         }
-                        .padding(vertical = 8.dp, horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Icon(Icons.Outlined.NotificationsActive, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
-                    Spacer(Modifier.width(12.dp))
                     Text(
-                        text = "Track All Applications",
-                        style = MaterialTheme.typography.bodyMedium,
+                        text = "Track all applications",
+                        fontFamily = InstrumentSans,
+                        fontSize = 15.sp,
+                        lineHeight = 19.sp,
                         modifier = Modifier.weight(1f),
                         fontWeight = FontWeight.Bold,
-                        color = Color.White
+                        color = MaterialTheme.colorScheme.onSurface
                     )
-                    Box(modifier = Modifier.size(36.dp), contentAlignment = Alignment.Center) {
-                        Switch(
-                            checked = isAllSelected, 
-                            onCheckedChange = { selectedApps = if (it) selectedApps + "ALL_APPS" else selectedApps - "ALL_APPS" },
-                            modifier = Modifier.scale(0.8f)
-                        )
-                    }
+                    Switch(
+                        checked = isAllSelected,
+                        onCheckedChange = { selectedApps = if (it) selectedApps + "ALL_APPS" else selectedApps - "ALL_APPS" },
+                        colors = notiVibSwitchColors(isDark)
+                    )
                 }
-                Spacer(Modifier.height(8.dp))
-                HorizontalDivider(color = Color.White.copy(alpha = 0.1f))
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(6.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+                Spacer(Modifier.height(6.dp))
                 LazyColumn(modifier = Modifier.weight(1f)) {
                     items(filteredApps, key = { it.packageName }) { app ->
                         val isSelected = selectedApps.contains(app.packageName)
@@ -255,32 +359,58 @@ fun TrackedAppsDialog(
                                         selectedApps + app.packageName
                                     }
                                 }
-                                .padding(vertical = 12.dp, horizontal = 8.dp),
+                                .padding(vertical = 10.dp, horizontal = 4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             AppIconImage(packageName = app.packageName, modifier = Modifier.size(32.dp))
                             Spacer(Modifier.width(12.dp))
                             Text(
                                 text = app.name,
-                                style = MaterialTheme.typography.bodyLarge,
+                                fontFamily = InstrumentSans,
+                                fontSize = 15.sp,
+                                lineHeight = 19.sp,
                                 modifier = Modifier.weight(1f),
-                                color = Color.White,
+                                color = MaterialTheme.colorScheme.onSurface,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
                             )
                             if (isSelected) {
-                                Icon(Icons.Outlined.Check, contentDescription = "Selected", tint = MaterialTheme.colorScheme.primary)
+                                Icon(
+                                    Icons.Outlined.Check,
+                                    contentDescription = "Selected",
+                                    tint = if (isDark) VibLime else MaterialTheme.colorScheme.primary
+                                )
                             }
                         }
                     }
                 }
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(14.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
+                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    TextButton(onClick = onDismiss) { Text("Cancel", color = Color.White.copy(alpha = 0.7f)) }
-                    Spacer(Modifier.width(8.dp))
-                    Button(onClick = { onSave(selectedApps) }) { Text("Save") }
+                    Button(
+                        onClick = onDismiss,
+                        shape = RoundedCornerShape(99.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            contentColor = MaterialTheme.colorScheme.onSurface
+                        ),
+                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp)
+                    ) {
+                        Text("Cancel", fontFamily = InstrumentSans, fontWeight = FontWeight.Bold, fontSize = 14.sp, lineHeight = 18.sp)
+                    }
+                    Button(
+                        onClick = { onSave(selectedApps) },
+                        shape = RoundedCornerShape(99.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = if (isDark) MaterialTheme.colorScheme.onPrimary else VibLime
+                        ),
+                        contentPadding = PaddingValues(horizontal = 22.dp, vertical = 10.dp)
+                    ) {
+                        Text("Save", fontFamily = InstrumentSans, fontWeight = FontWeight.Bold, fontSize = 14.sp, lineHeight = 18.sp)
+                    }
                 }
             }
         }
@@ -289,43 +419,57 @@ fun TrackedAppsDialog(
 
 @Composable
 fun LogItemCard(log: NotificationLog, onDelete: () -> Unit) {
+    val isDark = LocalIsDarkTheme.current
+    val isTriggered = log.matchedRule != null
     var showActions by remember { mutableStateOf(false) }
-    val backgroundColor by animateColorAsState(
-        targetValue = if (log.matchedRule != null) Color(0xFF2E3D20) else MaterialTheme.colorScheme.surfaceVariant,
-        label = "bg_color"
-    )
+    val cardBg = when {
+        isTriggered && !isDark -> Color(0xFFECF99B)
+        else -> MaterialTheme.colorScheme.surface
+    }
+    val cardBorder = if (isTriggered && isDark) androidx.compose.foundation.BorderStroke(1.5.dp, VibLime) else null
+    val chipBg = if (isDark) VibLime else VibInkDark
+    val chipFg = if (isDark) VibInkDark else VibLime
+
     Card(
         modifier = Modifier.fillMaxWidth().clickable { showActions = !showActions },
-        colors = CardDefaults.cardColors(containerColor = backgroundColor),
-        elevation = CardDefaults.cardElevation(defaultElevation = if (showActions) 8.dp else 0.dp),
-        shape = RoundedCornerShape(20.dp)
+        colors = CardDefaults.cardColors(containerColor = cardBg),
+        border = cardBorder,
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        shape = RoundedCornerShape(24.dp)
     ) {
-        Column(modifier = Modifier.padding(16.dp).animateContentSize()) {
+        Column(modifier = Modifier.padding(18.dp).animateContentSize()) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                    AppIconImage(packageName = log.packageName, modifier = Modifier.size(24.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(log.appName, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium, color = Color.White)
+                    AppIconImage(packageName = log.packageName, modifier = Modifier.size(28.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Text(log.appName, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                 }
-                Text(log.time, style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.7f))
+                Text(log.time, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Spacer(Modifier.height(8.dp))
-            Text(log.title, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium, color = Color.White)
+            Text(log.title, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
             Spacer(Modifier.height(4.dp))
-            Text(log.text, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.7f))
-            Spacer(Modifier.height(12.dp))
-            Text("Package: ${log.packageName}", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.4f))
-            if (log.matchedRule != null) {
-                Spacer(Modifier.height(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("TRIGGERED BY: ${log.matchedRule}", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
+            Text(log.text, style = MaterialTheme.typography.bodyMedium, color = if (isTriggered && !isDark) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f) else MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(10.dp))
+            Text("Package: ${log.packageName}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f))
+            if (isTriggered) {
+                Spacer(Modifier.height(10.dp))
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = chipBg
+                ) {
+                    Text(
+                        text = "Triggered by: ${log.matchedRule}",
+                        color = chipFg,
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                    )
                 }
             }
             if (showActions) {
                 Spacer(Modifier.height(16.dp))
-                HorizontalDivider(color = Color.White.copy(alpha = 0.1f))
+                HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f))
                 Row(modifier = Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End) {
                     TextButton(onClick = onDelete, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
                         Icon(Icons.Outlined.Delete, contentDescription = "Delete", modifier = Modifier.size(18.dp))

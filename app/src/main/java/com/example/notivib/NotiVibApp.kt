@@ -23,7 +23,11 @@ class NotiVibApp : Application() {
     override fun onCreate() {
         super.onCreate()
         CoroutineScope(Dispatchers.IO).launch {
-            rulesDataStore.migrateIfNeeded()
+            try {
+                rulesDataStore.migrateIfNeeded()
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
         }
 
         val powerManager = getSystemService(POWER_SERVICE) as PowerManager

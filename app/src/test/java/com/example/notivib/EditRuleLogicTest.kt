@@ -1,6 +1,5 @@
 package com.example.notivib
 
-import com.example.notivib.domain.model.TimeWindow
 import com.example.notivib.presentation.rules_list.calculateOutsideScheduleMinutes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -51,16 +50,5 @@ class EditRuleLogicTest {
         // 2 inactive days * 1440 mins = 2880 mins
         assertEquals(2880, minutes)
         assertTrue(minutes >= 30)
-    }
-
-    @Test
-    fun testKeywordMutualExclusionFiltering() {
-        val triggerKeywords = listOf("urgent", "alarm")
-        val ignoredKeywordsInput = listOf("urgent", "spam", "ALARM", "promo")
-
-        val triggerLower = triggerKeywords.map { it.lowercase() }.toSet()
-        val filteredIgnored = ignoredKeywordsInput.filter { !triggerLower.contains(it.lowercase()) }
-
-        assertEquals(listOf("spam", "promo"), filteredIgnored)
     }
 }

@@ -16,6 +16,10 @@ import javax.inject.Inject
 @AndroidEntryPoint
 class BootReceiver : BroadcastReceiver() {
 
+    private companion object {
+        const val ACTION_EXACT_ALARM_STATE_CHANGED = "android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED"
+    }
+
     @Inject
     lateinit var notificationLogRepository: NotificationLogRepository
 
@@ -27,6 +31,7 @@ class BootReceiver : BroadcastReceiver() {
             Intent.ACTION_BOOT_COMPLETED, "android.intent.action.LOCKED_BOOT_COMPLETED" -> "boot"
             Intent.ACTION_MY_PACKAGE_REPLACED -> "app update"
             Intent.ACTION_TIMEZONE_CHANGED, Intent.ACTION_TIME_CHANGED -> "time change"
+            ACTION_EXACT_ALARM_STATE_CHANGED -> "exact alarm permission change"
             else -> return
         }
 

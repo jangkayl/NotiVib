@@ -2,6 +2,9 @@ package com.example.notivib.framework.utils
 
 import android.content.Context
 import android.content.SharedPreferences
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 object EngineState {
     private const val PREFS_NAME = "notivib_engine_prefs"
@@ -40,6 +43,19 @@ object EngineState {
         return isGloballyEnabled(context)
     }
 
+    private const val KEY_LAST_PROCESSED_AT = "last_processed_at"
+
+    /** Post time of the newest notification already handled; 0 until the listener first connects. */
+    fun getLastProcessedAt(context: Context): Long {
+        return getPrefs(context).getLong(KEY_LAST_PROCESSED_AT, 0L)
+    }
+
+    fun advanceLastProcessedAt(context: Context, postTime: Long) {
+        if (postTime > getLastProcessedAt(context)) {
+            getPrefs(context).edit().putLong(KEY_LAST_PROCESSED_AT, postTime).apply()
+        }
+    }
+
     private const val KEY_SHOW_FOREGROUND_NOTIFICATION = "show_foreground_notification"
 
     fun isShowForegroundNotification(context: Context): Boolean {
@@ -72,5 +88,35 @@ object EngineState {
 
     fun setBatteryOptimizationDismissed(context: Context, dismissed: Boolean) {
         getPrefs(context).edit().putBoolean(KEY_BATTERY_OPTIMIZATION_DISMISSED, dismissed).apply()
+    }
+
+    const val LOOK_BUDDY = "buddy"
+    const val LOOK_BIG_FACE = "bigface"
+    private const val KEY_ALARM_LOOK = "alarm_look"
+
+    fun getAlarmLook(context: Context): String {
+        return getPrefs(context).getString(KEY_ALARM_LOOK, LOOK_BUDDY) ?: LOOK_BUDDY
+    }
+
+    fun setAlarmLook(context: Context, look: String) {
+        getPrefs(context).edit().putString(KEY_ALARM_LOOK, look).apply()
+    }
+
+    const val THEME_SYSTEM = "system"
+    const val THEME_LIGHT = "light"
+    const val THEME_DARK = "dark"
+    private const val KEY_THEME_MODE = "theme_mode"
+    private val _themeModeFlow = MutableStateFlow<String?>(null)
+    val themeModeFlow: StateFlow<String?> = _themeModeFlow.asStateFlow()
+
+    fun getThemeMode(context: Context): String {
+        val stored = getPrefs(context).getString(KEY_THEME_MODE, THEME_SYSTEM) ?: THEME_SYSTEM
+        if (_themeModeFlow.value == null) _themeModeFlow.value = stored
+        return stored
+    }
+
+    fun setThemeMode(context: Context, mode: String) {
+        getPrefs(context).edit().putString(KEY_THEME_MODE, mode).apply()
+        _themeModeFlow.value = mode
     }
 }

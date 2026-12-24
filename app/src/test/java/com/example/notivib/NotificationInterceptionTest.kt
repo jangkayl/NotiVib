@@ -1,7 +1,6 @@
 package com.example.notivib
 
 import com.example.notivib.domain.model.AlarmRule
-import com.example.notivib.domain.model.TimeWindow
 import com.example.notivib.domain.repository.RuleRepository
 import com.example.notivib.domain.usecase.EvaluationResult
 import com.example.notivib.domain.usecase.EvaluateNotificationUseCase
@@ -15,6 +14,7 @@ import java.time.LocalDate
 class FakeRuleRepository(private val rulesList: List<AlarmRule>) : RuleRepository {
     override fun getRules() = flowOf(rulesList)
     override suspend fun saveRule(rule: AlarmRule) {}
+    override suspend fun saveRules(rules: List<AlarmRule>) {}
     override suspend fun deleteRule(ruleId: String) {}
 }
 

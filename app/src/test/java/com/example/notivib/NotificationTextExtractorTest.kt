@@ -39,21 +39,27 @@ class NotificationTextExtractorTest {
     }
 
     @Test
-    fun `preview returns text unchanged when within max length`() {
-        val result = NotificationTextExtractor.preview("short text", maxLen = 40)
-        assertEquals("short text", result)
+    fun `combine drops a fragment already contained in another`() {
+        val result = NotificationTextExtractor.combine(listOf("urgent", "Alice urgent please", "urgent"))
+        assertEquals("Alice urgent please", result)
     }
 
     @Test
-    fun `preview truncates long text and appends ellipsis`() {
-        val longText = "a".repeat(50)
-        val result = NotificationTextExtractor.preview(longText, maxLen = 40)
-        assertEquals("a".repeat(40) + "…", result)
+    fun `combine repairs text cut inside a surrogate pair`() {
+        val cut = "Hello " + "\uD83D"
+        assertEquals("Hello…", NotificationTextExtractor.combine(listOf(cut)))
+        assertEquals("Hello…", NotificationTextExtractor.combine(listOf("Hello \uFFFD")))
     }
 
     @Test
-    fun `preview trims before measuring length`() {
-        val result = NotificationTextExtractor.preview("   padded text   ", maxLen = 40)
-        assertEquals("padded text", result)
+    fun `combine keeps the complete text over a truncated copy`() {
+        val result = NotificationTextExtractor.combine(listOf("Hello wor…", "Hello world"))
+        assertEquals("Hello world", result)
+        assertEquals("Hello world", NotificationTextExtractor.combine(listOf("Hello world", "Hello wor…")))
+    }
+
+    @Test
+    fun `combine keeps unrelated fragments in order`() {
+        assertEquals("b a c", NotificationTextExtractor.combine(listOf("b", "a", "c")))
     }
 }

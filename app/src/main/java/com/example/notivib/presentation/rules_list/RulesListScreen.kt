@@ -24,7 +24,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 
 import androidx.compose.animation.AnimatedVisibility
 
-import androidx.compose.animation.animateContentSize
 
 import androidx.compose.animation.core.*
 
@@ -35,11 +34,8 @@ import androidx.compose.foundation.clickable
 
 import androidx.compose.foundation.layout.*
 
-import androidx.compose.foundation.rememberScrollState
 
-import androidx.compose.foundation.horizontalScroll
 
-import androidx.compose.foundation.verticalScroll
 
 import androidx.compose.foundation.BorderStroke
 
@@ -47,6 +43,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 
 import androidx.compose.foundation.shape.CircleShape
 
@@ -62,17 +59,14 @@ import androidx.compose.material.icons.filled.*
 
 import androidx.compose.material3.*
 
-import androidx.compose.material3.TabRow
 
-import androidx.compose.material3.Tab
 
-import androidx.compose.material3.TabRowDefaults
 
-import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 
-import androidx.compose.ui.unit.sp
 
 import androidx.compose.runtime.*
+
+import androidx.compose.runtime.saveable.rememberSaveable
 
 import androidx.compose.ui.Alignment
 
@@ -87,7 +81,6 @@ import androidx.compose.ui.platform.LocalContext
 
 import androidx.compose.ui.text.font.FontWeight
 
-import androidx.compose.ui.tooling.preview.Preview
 
 import androidx.compose.ui.unit.dp
 
@@ -111,7 +104,22 @@ import com.example.notivib.framework.service.InterceptorService
 
 import com.example.notivib.framework.utils.BatteryOptimizationHelper
 
-import com.example.notivib.presentation.theme.SourceSerif4
+import com.example.notivib.presentation.components.NotiVibBottomBar
+import com.example.notivib.presentation.components.VibConfirmDialog
+import com.example.notivib.presentation.components.vib.VibMascot
+import com.example.notivib.presentation.components.vib.VibMood
+import com.example.notivib.presentation.navigation.Destination
+import com.example.notivib.presentation.theme.Bricolage
+import com.example.notivib.presentation.theme.InstrumentSans
+import com.example.notivib.presentation.theme.LocalIsDarkTheme
+import com.example.notivib.presentation.theme.VibDanger
+import com.example.notivib.presentation.theme.VibInkDark
+import com.example.notivib.presentation.theme.VibLime
+import com.example.notivib.presentation.components.grayedOut
+import com.example.notivib.presentation.components.rememberSweep
+import com.example.notivib.presentation.components.sweepOut
+import com.example.notivib.presentation.theme.notiVibSwitchColors
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 
 import kotlinx.coroutines.withContext
@@ -212,15 +220,18 @@ fun RulesListScreen(
     viewModel: RulesListViewModel = hiltViewModel(),
     onNavigateToLogs: () -> Unit = {},
     onNavigateToSettings: () -> Unit = {},
-    onNavigateToEditRule: (AlarmRule?) -> Unit = {},
-    onNavigateToProtectedNotices: () -> Unit = {}
+    onNavigateToEditRule: (AlarmRule?, Boolean) -> Unit = { _, _ -> },
+    onNavigateToProtectedNotices: () -> Unit = {},
+    currentDestination: Destination = Destination.RulesList,
+    onSelectDestination: (Destination) -> Unit = {}
 ) {
     val rules by viewModel.rules.collectAsState()
     val logs by viewModel.logs.collectAsState()
     val systemLogs by viewModel.systemLogs.collectAsState()
     val connectionLogs by viewModel.connectionLogs.collectAsState()
     val protectedNotices by viewModel.protectedNotices.collectAsState()
-    var selectedTabIndex by remember { mutableStateOf(0) }
+    val listenerConnected by InterceptorService.connectionState.collectAsState()
+    var selectedTabIndex by rememberSaveable { mutableStateOf(0) }
     val activeRules = rules.filter { it.isActive }
     val inactiveRules = rules.filter { !it.isActive }
     val currentRulesList = if (selectedTabIndex == 0) activeRules else inactiveRules
@@ -301,23 +312,23 @@ fun RulesListScreen(
 
     }
 
-    Scaffold(
+    var showFabMenu by remember { mutableStateOf(false) }
+    val clipboardManager = androidx.compose.ui.platform.LocalClipboardManager.current
 
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
                 title = { 
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        val isEngineActive = hasNotificationAccess && isServiceEnabled
-                        androidx.compose.foundation.Image(
-                            painter = androidx.compose.ui.res.painterResource(
-                                id = if (isEngineActive) com.example.notivib.R.drawable.engine_active_indicator 
-                                else com.example.notivib.R.drawable.engine_inactive_indicator
-                            ),
-                            contentDescription = "Engine Status",
-                            modifier = Modifier.size(28.dp)
+                        val isEngineActive = hasNotificationAccess && isServiceEnabled && listenerConnected
+                        VibMascot(
+                            mood = if (isEngineActive) VibMood.CALM else VibMood.SLEEP,
+                            modifier = Modifier.size(34.dp),
+                            zzColor = MaterialTheme.colorScheme.onBackground
                         )
                         Spacer(Modifier.width(10.dp))
-                        Text("NotiVib", fontFamily = SourceSerif4, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge, color = Color.White)
+                        Text("NotiVib", fontFamily = Bricolage, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onBackground)
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -325,287 +336,158 @@ fun RulesListScreen(
                     titleContentColor = MaterialTheme.colorScheme.onBackground
                 ),
                 actions = {
+                    val isDark = LocalIsDarkTheme.current
                     if (protectedNotices.isNotEmpty()) {
-                        BadgedBox(
-                            badge = {
-                                Badge(
-                                    containerColor = MaterialTheme.colorScheme.primary,
-                                    contentColor = MaterialTheme.colorScheme.background
-                                ) {
-                                    Text("${protectedNotices.size}", fontWeight = FontWeight.Bold)
-                                }
-                            }
+                        Surface(
+                            onClick = onNavigateToProtectedNotices,
+                            shape = RoundedCornerShape(99.dp),
+                            color = MaterialTheme.colorScheme.primary
                         ) {
-                            IconButton(onClick = onNavigateToProtectedNotices) {
-                                Icon(Icons.Outlined.Shield, contentDescription = "Protected Messages", tint = MaterialTheme.colorScheme.primary)
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                val badgeFg = if (isDark) MaterialTheme.colorScheme.onPrimary else VibLime
+                                Icon(
+                                    Icons.Outlined.Shield,
+                                    contentDescription = "Protected Messages",
+                                    tint = badgeFg,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = badgeLabel(protectedNotices.size),
+                                    fontFamily = InstrumentSans,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.sp,
+                                    lineHeight = 16.sp,
+                                    color = badgeFg
+                                )
                             }
+                        }
+                    } else {
+                        IconButton(onClick = onNavigateToProtectedNotices) {
+                            Icon(Icons.Outlined.Shield, contentDescription = "Protected Messages", tint = MaterialTheme.colorScheme.onBackground)
                         }
                     }
                     IconButton(onClick = { showSystemLogsDialog = true }) {
-                        Icon(com.example.notivib.presentation.theme.icons.ecg_heart, contentDescription = "Engine Diagnostics", tint = Color.White)
-                    }
-                    IconButton(onClick = onNavigateToSettings) {
-                        Icon(Icons.Outlined.Settings, contentDescription = "Settings", tint = Color.White)
+                        Icon(com.example.notivib.presentation.theme.icons.pulse_line, contentDescription = "Engine Diagnostics", tint = MaterialTheme.colorScheme.onBackground)
                     }
                 }
             )
         },
-        floatingActionButton = {
-            var showFabMenu by remember { mutableStateOf(false) }
-            val clipboardManager = androidx.compose.ui.platform.LocalClipboardManager.current
-            
-            Box(contentAlignment = Alignment.BottomEnd) {
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = showFabMenu,
-                    enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.slideInVertically(initialOffsetY = { 50 }),
-                    exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.slideOutVertically(targetOffsetY = { 50 })
-                ) {
-                    Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(bottom = 80.dp)) {
-                        ExtendedFloatingActionButton(
-                            onClick = {
-                                showFabMenu = false
-                                onNavigateToEditRule(null)
-                            },
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                            icon = { Icon(Icons.Outlined.Edit, contentDescription = "Manual") },
-                            text = { Text("Create Manually", fontWeight = FontWeight.Bold) },
-                            modifier = Modifier.padding(bottom = 12.dp)
-                        )
-                        ExtendedFloatingActionButton(
-                            onClick = {
-                                showFabMenu = false
-                                val clipboardText = clipboardManager.getText()?.text
-                                if (!clipboardText.isNullOrBlank()) {
-                                    try {
-                                        val obj = org.json.JSONObject(clipboardText)
-                                        val newRule = com.example.notivib.domain.model.AlarmRule(
-                                            id = java.util.UUID.randomUUID().toString(),
-                                            ruleName = obj.optString("ruleName", ""),
-                                            targetPackage = obj.getString("targetPackage"),
-                                            keyword = obj.getString("keyword"),
-                                            startTimeMinute = obj.getInt("startTimeMinute"),
-                                            endTimeMinute = obj.getInt("endTimeMinute"),
-                                            vibrationOnly = obj.optBoolean("vibrationOnly", false),
-                                            isActive = obj.optBoolean("isActive", true),
-                                            activeDays = obj.optJSONArray("activeDays")?.let { arr ->
-                                                val days = mutableSetOf<Int>()
-                                                for (j in 0 until arr.length()) days.add(arr.getInt(j))
-                                                days
-                                            } ?: setOf(1, 2, 3, 4, 5, 6, 7),
-                                            muteOutsideSchedule = obj.optBoolean("muteOutsideSchedule", false),
-                                            remindSchedule = obj.optBoolean("remindSchedule", false),
-                                            ignoredKeywords = obj.optString("ignoredKeywords", ""),
-                                            ringAlarm = obj.optBoolean("ringAlarm", true),
-                                            protectNotification = obj.optBoolean("protectNotification", false),
-                                            hasCustomTimeWindows = obj.optBoolean("hasCustomTimeWindows", false),
-                                            customTimeWindows = obj.optJSONObject("customTimeWindows")?.let { customWindowsObj ->
-                                                val map = mutableMapOf<Int, com.example.notivib.domain.model.TimeWindow>()
-                                                val keys = customWindowsObj.keys()
-                                                while (keys.hasNext()) {
-                                                    val key = keys.next()
-                                                    val windowObj = customWindowsObj.getJSONObject(key)
-                                                    map[key.toInt()] = com.example.notivib.domain.model.TimeWindow(
-                                                        startTimeMinute = windowObj.getInt("startTimeMinute"),
-                                                        endTimeMinute = windowObj.getInt("endTimeMinute")
-                                                    )
-                                                }
-                                                map
-                                            } ?: emptyMap()
-                                        )
-                                        onNavigateToEditRule(newRule)
-                                    } catch (e: Exception) {
-                                        android.widget.Toast.makeText(context, "Invalid rule JSON on clipboard", android.widget.Toast.LENGTH_SHORT).show()
-                                    }
-                                } else {
-                                    android.widget.Toast.makeText(context, "Clipboard is empty", android.widget.Toast.LENGTH_SHORT).show()
-                                }
-                            },
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                            icon = { Icon(Icons.Outlined.ContentPaste, contentDescription = "Paste") },
-                            text = { Text("Paste Copied Rule", fontWeight = FontWeight.Bold) }
-                        )
-                    }
-                }
-
-                FloatingActionButton(
-                    onClick = { showFabMenu = !showFabMenu },
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.background,
-                    shape = CircleShape,
-                    modifier = Modifier.size(72.dp)
-                ) {
-                    val rotation by androidx.compose.animation.core.animateFloatAsState(targetValue = if (showFabMenu) 45f else 0f)
-                    Icon(
-                        Icons.Filled.Add, 
-                        contentDescription = "Add Rule", 
-                        modifier = Modifier.size(36.dp).rotate(rotation)
-                    )
-                }
-            }
-        },
+        bottomBar = {
+            NotiVibBottomBar(
+                currentDestination = currentDestination,
+                onSelectDestination = {
+                    showFabMenu = false
+                    onSelectDestination(it)
+                },
+                onAddClick = { showFabMenu = !showFabMenu },
+                isAddMenuExpanded = showFabMenu
+            )
+        }
     ) { padding ->
 
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
+                .padding(top = padding.calculateTopPadding())
                 .background(MaterialTheme.colorScheme.background)
         ) {
-            if (protectedNotices.isNotEmpty()) {
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 6.dp)
-                        .clickable { onNavigateToProtectedNotices() },
-                    shape = RoundedCornerShape(16.dp),
-                    color = Color(0xFF262C18),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f))
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                            Icon(
-                                Icons.Outlined.Shield,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(Modifier.width(10.dp))
-                            Text(
-                                text = "${protectedNotices.size} Protected ${if (protectedNotices.size == 1) "Message" else "Messages"} Pending",
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White
-                            )
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = "Review",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Icon(
-                                Icons.AutoMirrored.Outlined.ArrowForward,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(14.dp)
-                            )
-                        }
-                    }
-                }
-            }
+        Column(
+            modifier = Modifier.fillMaxSize()
+        ) {
+            val isDark = LocalIsDarkTheme.current
 
-            // Custom Segmented Control matching UI/UX design mockup
+            // Custom Segmented Control matching Figma
+            val selectedTabTextColor = if (isDark) MaterialTheme.colorScheme.onPrimary else VibLime
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 8.dp)
-                    .background(Color(0xFF2B2B28), RoundedCornerShape(28.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(99.dp))
                     .padding(4.dp),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .height(44.dp)
+                        .height(40.dp)
+                        .clip(RoundedCornerShape(99.dp))
                         .background(
-                            color = if (selectedTabIndex == 0) MaterialTheme.colorScheme.primary else Color.Transparent,
-                            shape = RoundedCornerShape(22.dp)
+                            color = if (selectedTabIndex == 0) MaterialTheme.colorScheme.primary else Color.Transparent
                         )
                         .clickable { selectedTabIndex = 0 },
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        "Active",
-                        fontFamily = SourceSerif4,
+                        "Active (${activeRules.size})",
+                        fontFamily = InstrumentSans,
                         fontWeight = FontWeight.Bold,
-                        color = if (selectedTabIndex == 0) MaterialTheme.colorScheme.background else Color.White.copy(alpha = 0.7f)
+                        fontSize = 14.sp,
+                        color = if (selectedTabIndex == 0) selectedTabTextColor else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .height(44.dp)
+                        .height(40.dp)
+                        .clip(RoundedCornerShape(99.dp))
                         .background(
-                            color = if (selectedTabIndex == 1) MaterialTheme.colorScheme.primary else Color.Transparent,
-                            shape = RoundedCornerShape(22.dp)
+                            color = if (selectedTabIndex == 1) MaterialTheme.colorScheme.primary else Color.Transparent
                         )
                         .clickable { selectedTabIndex = 1 },
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        "Inactive",
-                        fontFamily = SourceSerif4,
+                        "Inactive (${inactiveRules.size})",
+                        fontFamily = InstrumentSans,
                         fontWeight = FontWeight.Bold,
-                        color = if (selectedTabIndex == 1) MaterialTheme.colorScheme.background else Color.White.copy(alpha = 0.7f)
+                        fontSize = 14.sp,
+                        color = if (selectedTabIndex == 1) selectedTabTextColor else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
 
             if (currentRulesList.isEmpty()) {
-
+                val isEngineActive = hasNotificationAccess && isServiceEnabled && listenerConnected
                 Box(
-
-                    modifier = Modifier.fillMaxSize().padding(horizontal = 32.dp).padding(bottom = 100.dp),
-
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 32.dp),
                     contentAlignment = Alignment.Center
-
                 ) {
-
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-
-                        Icon(Icons.Outlined.GraphicEq, contentDescription = null, modifier = Modifier.size(72.dp), tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
-
+                        VibMascot(
+                            mood = if (isEngineActive) VibMood.CALM else VibMood.SLEEP,
+                            modifier = Modifier.size(180.dp),
+                            zzColor = MaterialTheme.colorScheme.onBackground
+                        )
                         Spacer(Modifier.height(16.dp))
-
                         Text(
-
-                            "No Interception Rules",
-
+                            "No interception rules",
+                            fontFamily = Bricolage,
                             style = MaterialTheme.typography.titleLarge,
-
                             fontWeight = FontWeight.Bold,
-
-                            color = MaterialTheme.colorScheme.onSurface
-
+                            color = MaterialTheme.colorScheme.onBackground
                         )
-
                         Spacer(Modifier.height(8.dp))
-
                         Text(
-
-                            "Tap the 'New Rule' button below to start monitoring your notifications for critical keywords.",
-
+                            "Add a rule and Vib will watch your notifications for the words that matter.",
                             style = MaterialTheme.typography.bodyMedium,
-
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center
-
                         )
-
                     }
-
                 }
-
             } else {
 
                 LazyColumn(
 
                     modifier = Modifier.fillMaxSize(),
 
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 100.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = padding.calculateBottomPadding() + 16.dp),
 
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
 
                 ) {
 
@@ -617,10 +499,12 @@ fun RulesListScreen(
 
                             rule = rule, 
 
+                            modifier = Modifier.grayedOut(!isServiceEnabled),
+
                             onDelete = { viewModel.deleteRule(it.id) },
 
                             onEdit = { 
-                                onNavigateToEditRule(it)
+                                onNavigateToEditRule(it, false)
                             },
 
                             onToggleActive = { isActive -> 
@@ -647,38 +531,88 @@ fun RulesListScreen(
 
         }
 
+        androidx.activity.compose.BackHandler(enabled = showFabMenu) { showFabMenu = false }
+        if (showFabMenu) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.5f))
+                    .clickable(interactionSource = null, indication = null) { showFabMenu = false }
+            )
+        }
+
+        androidx.compose.animation.AnimatedVisibility(
+            visible = showFabMenu,
+            enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.slideInVertically(initialOffsetY = { 50 }),
+            exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.slideOutVertically(targetOffsetY = { 50 }),
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 20.dp, bottom = padding.calculateBottomPadding() + 8.dp)
+        ) {
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                ExtendedFloatingActionButton(
+                    onClick = {
+                        showFabMenu = false
+                        onNavigateToEditRule(null, true)
+                    },
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    shape = RoundedCornerShape(26.dp),
+                    icon = { Icon(Icons.Outlined.Edit, contentDescription = "Manual") },
+                    text = { Text("Create manually", fontWeight = FontWeight.Bold) }
+                )
+                ExtendedFloatingActionButton(
+                    onClick = {
+                        showFabMenu = false
+                        val clipboardText = clipboardManager.getText()?.text
+                        if (!clipboardText.isNullOrBlank()) {
+                            com.example.notivib.domain.model.parsePastedRule(clipboardText).fold(
+                                onSuccess = { onNavigateToEditRule(it, true) },
+                                onFailure = {
+                                    android.widget.Toast.makeText(context, "Can't paste rule: ${it.message ?: "invalid rule JSON"}", android.widget.Toast.LENGTH_LONG).show()
+                                }
+                            )
+                        } else {
+                            android.widget.Toast.makeText(context, "Clipboard is empty", android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    shape = RoundedCornerShape(26.dp),
+                    icon = { Icon(Icons.Outlined.ContentPaste, contentDescription = "Paste") },
+                    text = { Text("Paste copied rule", fontWeight = FontWeight.Bold) }
+                )
+            }
+        }
+        }
+
+        // Held outside the dialog so closing it mid-sweep still clears.
+        val diagnosticsSweep = rememberSweep {
+            viewModel.clearSystemLogs()
+            viewModel.clearConnectionLogs()
+        }
+
         if (showSystemLogsDialog) {
-
+            val isDark = LocalIsDarkTheme.current
             Dialog(onDismissRequest = { showSystemLogsDialog = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-
-                Card(
-
-                    modifier = Modifier.fillMaxWidth().padding(24.dp).heightIn(max = 600.dp),
-
-                    shape = RoundedCornerShape(24.dp),
-
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-
-                    elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
-
+                Surface(
+                    modifier = Modifier.fillMaxWidth().padding(20.dp).heightIn(max = 600.dp),
+                    shape = RoundedCornerShape(28.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 0.dp
                 ) {
-
-                    Column(modifier = Modifier.padding(24.dp)) {
-
+                    Column(modifier = Modifier.padding(22.dp)) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-
-                            Text("Engine Diagnostics", color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
-
-                            IconButton(onClick = { viewModel.clearSystemLogs(); viewModel.clearConnectionLogs() }) {
-                                Icon(Icons.Outlined.CleaningServices, contentDescription = "Clear All", tint = Color.Red)
+                            Text("Engine diagnostics", color = MaterialTheme.colorScheme.onSurface, fontFamily = Bricolage, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
+                            IconButton(onClick = diagnosticsSweep::start, enabled = !diagnosticsSweep.isSweeping) {
+                                Icon(com.example.notivib.presentation.theme.icons.mop, contentDescription = "Clear All", tint = VibDanger)
                             }
-
                         }
 
-                        Spacer(Modifier.height(16.dp))
+                        Spacer(Modifier.height(14.dp))
 
                         // Merge both buffers for display (they stay separate underneath so connection
-                        // churn never evicts real errors). isConnection=true tags the green rows;
+                        // churn never evicts real errors). isConnection=true tags the lime rows;
                         // "[Engine Error]" tags the red interruption rows; everything else is neutral.
                         var diagLogsShown by remember { mutableStateOf(12) }
                         val mergedLogs = remember(systemLogs, connectionLogs) {
@@ -687,76 +621,82 @@ fun RulesListScreen(
                         }
 
                         if (mergedLogs.isEmpty()) {
-
                             Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-
-                                Text("All systems nominal.", color = Color.White)
-
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    VibMascot(mood = VibMood.HAPPY, modifier = Modifier.size(110.dp), idleBreath = true)
+                                    Spacer(Modifier.height(12.dp))
+                                    Text(
+                                        "All systems nominal.",
+                                        fontFamily = InstrumentSans,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
-
                         } else {
-
                             val visibleLogs = mergedLogs.take(diagLogsShown)
-
+                            val diagListState = rememberLazyListState()
                             LazyColumn(
+                                state = diagListState,
                                 modifier = Modifier.fillMaxWidth().weight(1f),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-
-                                itemsIndexed(visibleLogs, key = { index, _ -> index }, contentType = { _, _ -> "log" }) { _, (log, isConnection) ->
-
+                                itemsIndexed(visibleLogs, key = { index, _ -> index }, contentType = { _, _ -> "log" }) { index, (log, isConnection) ->
                                     val isError = !isConnection && log.contains("[Engine Error]")
-                                    val isPositive = !isConnection && (log.contains("restarted") || log.contains("restored"))
+                                    val isPositive = isConnection || log.contains("restarted") || log.contains("restored")
                                     val rowBg = when {
-                                        isConnection || isPositive -> Color(0xFFD9FF0B).copy(alpha = 0.15f)
-                                        isError -> Color(0xFFFF5252).copy(alpha = 0.20f)
-                                        else -> Color.White.copy(alpha = 0.04f)
+                                        isPositive -> VibLime
+                                        isError -> VibDanger.copy(alpha = 0.20f)
+                                        else -> MaterialTheme.colorScheme.surfaceVariant
                                     }
+                                    val rowTextColor = if (isPositive) VibInkDark else MaterialTheme.colorScheme.onSurface
+                                    val rowIconTint = if (isPositive) VibInkDark.copy(alpha = 0.7f) else MaterialTheme.colorScheme.onSurfaceVariant
 
                                     Row(
-
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clip(RoundedCornerShape(12.dp))
+                                            .sweepOut(diagnosticsSweep, index - diagListState.firstVisibleItemIndex)
+                                            .clip(RoundedCornerShape(14.dp))
                                             .background(rowBg)
-                                            .padding(horizontal = 12.dp, vertical = 10.dp),
-
+                                            .padding(horizontal = 14.dp, vertical = 11.dp),
                                         horizontalArrangement = Arrangement.SpaceBetween,
-
                                         verticalAlignment = Alignment.CenterVertically
-
                                     ) {
-
-                                        Text(log, style = MaterialTheme.typography.bodySmall, color = Color.White, modifier = Modifier.weight(1f))
-
+                                        Text(
+                                            log,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontWeight = if (isPositive) FontWeight.SemiBold else FontWeight.Medium,
+                                            color = rowTextColor,
+                                            modifier = Modifier.weight(1f)
+                                        )
                                         IconButton(
                                             onClick = { if (isConnection) viewModel.deleteConnectionLog(log) else viewModel.deleteSystemLog(log) },
                                             modifier = Modifier.size(24.dp)
                                         ) {
-
-                                            Icon(Icons.Outlined.Close, contentDescription = "Clear", tint = Color.White.copy(alpha = 0.5f), modifier = Modifier.size(16.dp))
-
+                                            Icon(Icons.Outlined.Close, contentDescription = "Clear", tint = rowIconTint, modifier = Modifier.size(15.dp))
                                         }
-
                                     }
-
                                 }
 
                                 if (diagLogsShown < mergedLogs.size) {
                                     item(key = "load_more") {
-                                        Box(modifier = Modifier.fillMaxWidth().padding(top = 4.dp), contentAlignment = Alignment.Center) {
+                                        Box(modifier = Modifier.fillMaxWidth().padding(top = 4.dp).sweepOut(diagnosticsSweep, visibleLogs.size), contentAlignment = Alignment.Center) {
                                             TextButton(onClick = { diagLogsShown += 12 }) {
-                                                Text("Load More", color = Color(0xFFD9FF0B), fontWeight = FontWeight.Bold)
+                                                Text(
+                                                    "Load more",
+                                                    color = if (isDark) VibLime else MaterialTheme.colorScheme.onSurface,
+                                                    fontFamily = InstrumentSans,
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 13.sp
+                                                )
                                             }
                                         }
                                     }
                                 }
-
                             }
-
                         }
 
-                        Spacer(Modifier.height(24.dp))
+                        Spacer(Modifier.height(18.dp))
 
                         Button(
                             onClick = {
@@ -773,29 +713,29 @@ fun RulesListScreen(
                                     com.example.notivib.framework.utils.EngineRestarter.restart(context)
                                 }
                             },
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(24.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD9FF0B), contentColor = Color.Black)
+                            modifier = Modifier.fillMaxWidth().height(50.dp),
+                            shape = RoundedCornerShape(99.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = VibLime, contentColor = VibInkDark)
                         ) {
-
-                            Text("Restart Engine", fontWeight = FontWeight.Bold)
-
+                            Text("Restart engine", fontFamily = InstrumentSans, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                         }
 
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(10.dp))
 
-                        Button(onClick = { showSystemLogsDialog = false }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp)) {
-
-                            Text("Dismiss", fontWeight = FontWeight.Bold)
-
+                        Button(
+                            onClick = { showSystemLogsDialog = false },
+                            modifier = Modifier.fillMaxWidth().height(50.dp),
+                            shape = RoundedCornerShape(99.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary
+                            )
+                        ) {
+                            Text("Dismiss", fontFamily = InstrumentSans, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                         }
-
                     }
-
                 }
-
             }
-
         }
 
     }
@@ -830,13 +770,9 @@ fun EngineStatusCard(isActive: Boolean, onToggle: (Boolean) -> Unit) {
 
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
 
-                androidx.compose.foundation.Image(
-                    painter = androidx.compose.ui.res.painterResource(
-                        id = if (isActive) com.example.notivib.R.drawable.engine_active_indicator 
-                        else com.example.notivib.R.drawable.engine_inactive_indicator
-                    ),
-                    contentDescription = if (isActive) "Engine Active" else "Engine Suspended",
-                    modifier = Modifier.size(16.dp) // Adjusted size for better visibility of the detailed icon
+                VibMascot(
+                    mood = if (isActive) VibMood.CALM else VibMood.SLEEP,
+                    modifier = Modifier.size(28.dp)
                 )
 
                 Spacer(Modifier.width(16.dp))
@@ -894,42 +830,28 @@ fun EngineStatusCard(isActive: Boolean, onToggle: (Boolean) -> Unit) {
 }
 
 @Composable
-fun RuleCard(rule: AlarmRule, onDelete: (AlarmRule) -> Unit, onEdit: (AlarmRule) -> Unit, onToggleActive: (Boolean) -> Unit) {
+fun RuleCard(rule: AlarmRule, onDelete: (AlarmRule) -> Unit, onEdit: (AlarmRule) -> Unit, onToggleActive: (Boolean) -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val clipboardManager = androidx.compose.ui.platform.LocalClipboardManager.current
     var showDeleteConfirmDialog by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
-    val cardBg = if (rule.isActive) Color(0xFFD9EA7D) else Color(0xFF444444)
-    val textColor = if (rule.isActive) Color(0xFF20201E) else Color.White
-    val subTextColor = if (rule.isActive) Color(0xFF444444) else Color.White.copy(alpha = 0.7f)
+    val cardBg = MaterialTheme.colorScheme.surface
+    val textColor = MaterialTheme.colorScheme.onSurface
+    val subTextColor = MaterialTheme.colorScheme.onSurfaceVariant
 
     if (showDeleteConfirmDialog) {
-        AlertDialog(
-            onDismissRequest = { showDeleteConfirmDialog = false },
-            containerColor = Color(0xFF20201E),
-            title = { Text("Delete Rule?", fontFamily = SourceSerif4, fontWeight = FontWeight.Bold, color = Color.White) },
-            text = { Text("Are you sure you want to delete this rule?\nThis action cannot be undone.", color = Color.White.copy(alpha = 0.8f)) },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showDeleteConfirmDialog = false
-                        onDelete(rule)
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = Color.White),
-                    shape = RoundedCornerShape(20.dp)
-                ) {
-                    Text("Delete", fontFamily = SourceSerif4, fontWeight = FontWeight.Bold)
-                }
+        VibConfirmDialog(
+            title = "Delete rule?",
+            body = "Are you sure you want to delete this rule? This action cannot be undone.",
+            primaryLabel = "Delete",
+            onPrimaryClick = {
+                showDeleteConfirmDialog = false
+                onDelete(rule)
             },
-            dismissButton = {
-                Button(
-                    onClick = { showDeleteConfirmDialog = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD9EA7D), contentColor = Color(0xFF20201E)),
-                    shape = RoundedCornerShape(20.dp)
-                ) {
-                    Text("Cancel", fontFamily = SourceSerif4, fontWeight = FontWeight.Bold)
-                }
-            }
+            secondaryLabel = "Cancel",
+            onSecondaryClick = { showDeleteConfirmDialog = false },
+            onDismissRequest = { showDeleteConfirmDialog = false },
+            primaryIsDestructive = true
         )
     }
 
@@ -947,8 +869,10 @@ fun RuleCard(rule: AlarmRule, onDelete: (AlarmRule) -> Unit, onEdit: (AlarmRule)
 
     val displayTitle = if (rule.ruleName.isNotBlank()) rule.ruleName else friendlyAppName
 
+    val isDark = LocalIsDarkTheme.current
     Card(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
+        onClick = { onEdit(rule) },
+        modifier = modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = cardBg),
         shape = RoundedCornerShape(24.dp),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
@@ -962,10 +886,10 @@ fun RuleCard(rule: AlarmRule, onDelete: (AlarmRule) -> Unit, onEdit: (AlarmRule)
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                     if (rule.targetPackage == "ANY") {
                         Box(
-                            modifier = Modifier.size(44.dp).background(Color(0xFF20201E), CircleShape),
+                            modifier = Modifier.size(44.dp).background(MaterialTheme.colorScheme.surfaceVariant, CircleShape),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(Icons.Outlined.Apps, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
+                            Icon(Icons.Outlined.Apps, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(24.dp))
                         }
                     } else {
                         AppIconImage(packageName = rule.targetPackage, modifier = Modifier.size(44.dp))
@@ -973,38 +897,38 @@ fun RuleCard(rule: AlarmRule, onDelete: (AlarmRule) -> Unit, onEdit: (AlarmRule)
 
                     Spacer(Modifier.width(14.dp))
 
-                    Column {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = displayTitle,
-                                fontFamily = SourceSerif4,
-                                fontWeight = FontWeight.Bold,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = textColor,
-                                maxLines = 1,
-                                modifier = Modifier.weight(1f, fill = false)
-                            )
-                            if (rule.protectNotification) {
-                                Spacer(Modifier.width(8.dp))
-                                Surface(
-                                    shape = RoundedCornerShape(50),
-                                    color = if (rule.isActive) Color(0xFF20201E) else Color(0xFF333333)
-                                ) {
-                                    Text(
-                                        text = "Protected",
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color(0xFFD9FF0B)
-                                    )
-                                }
-                            }
-                        }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = displayTitle,
+                            fontFamily = Bricolage,
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = textColor,
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                        )
                         Text(
                             text = if (rule.targetPackage == "ANY") "all.apps" else rule.targetPackage,
                             style = MaterialTheme.typography.labelSmall,
                             color = subTextColor,
-                            maxLines = 1
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                if (rule.protectNotification) {
+                    Spacer(Modifier.width(8.dp))
+                    Surface(
+                        shape = RoundedCornerShape(99.dp),
+                        color = MaterialTheme.colorScheme.primary
+                    ) {
+                        Text(
+                            text = "Protected",
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isDark) MaterialTheme.colorScheme.onPrimary else VibLime
                         )
                     }
                 }
@@ -1016,73 +940,54 @@ fun RuleCard(rule: AlarmRule, onDelete: (AlarmRule) -> Unit, onEdit: (AlarmRule)
                     DropdownMenu(
                         expanded = showMenu,
                         onDismissRequest = { showMenu = false },
-                        modifier = Modifier.background(Color(0xFF20201E))
+                        modifier = Modifier.background(MaterialTheme.colorScheme.surface)
                     ) {
                         DropdownMenuItem(
-                            text = { Text("Edit Rule", color = Color.White) },
+                            text = { Text("Edit Rule", color = MaterialTheme.colorScheme.onSurface) },
                             onClick = {
                                 showMenu = false
                                 onEdit(rule)
                             },
-                            leadingIcon = { Icon(Icons.Outlined.Edit, contentDescription = null, tint = Color.White) }
+                            leadingIcon = { Icon(Icons.Outlined.Edit, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface) }
                         )
                         DropdownMenuItem(
-                            text = { Text("Copy Rule", color = Color.White) },
+                            text = { Text("Copy Rule", color = MaterialTheme.colorScheme.onSurface) },
                             onClick = {
                                 showMenu = false
-                                val json = org.json.JSONObject().apply {
-                                    put("ruleName", rule.ruleName)
-                                    put("targetPackage", rule.targetPackage)
-                                    put("keyword", rule.keyword)
-                                    put("startTimeMinute", rule.startTimeMinute)
-                                    put("endTimeMinute", rule.endTimeMinute)
-                                    put("vibrationOnly", rule.vibrationOnly)
-                                    put("isActive", rule.isActive)
-                                    put("muteOutsideSchedule", rule.muteOutsideSchedule)
-                                    put("remindSchedule", rule.remindSchedule)
-                                    put("ignoredKeywords", rule.ignoredKeywords)
-                                    put("ringAlarm", rule.ringAlarm)
-                                    put("protectNotification", rule.protectNotification)
-                                    put("activeDays", org.json.JSONArray(rule.activeDays))
-                                    put("hasCustomTimeWindows", rule.hasCustomTimeWindows)
-                                    val customWindowsObj = org.json.JSONObject()
-                                    rule.customTimeWindows.forEach { (day, window) ->
-                                        val windowObj = org.json.JSONObject()
-                                        windowObj.put("startTimeMinute", window.startTimeMinute)
-                                        windowObj.put("endTimeMinute", window.endTimeMinute)
-                                        customWindowsObj.put(day.toString(), windowObj)
-                                    }
-                                    put("customTimeWindows", customWindowsObj)
-                                }
+                                val json = com.example.notivib.domain.model.RuleSerialization.serializeRule(rule)
                                 clipboardManager.setText(androidx.compose.ui.text.AnnotatedString(json.toString(4)))
                                 android.widget.Toast.makeText(context, "Rule copied to clipboard", android.widget.Toast.LENGTH_SHORT).show()
                             },
-                            leadingIcon = { Icon(Icons.Outlined.ContentCopy, contentDescription = null, tint = Color.White) }
+                            leadingIcon = { Icon(Icons.Outlined.ContentCopy, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface) }
                         )
                         DropdownMenuItem(
-                            text = { Text("Delete Rule", color = MaterialTheme.colorScheme.error) },
+                            text = { Text("Delete Rule", color = VibDanger) },
                             onClick = {
                                 showMenu = false
                                 showDeleteConfirmDialog = true
                             },
-                            leadingIcon = { Icon(Icons.Outlined.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) }
+                            leadingIcon = { Icon(Icons.Outlined.Delete, contentDescription = null, tint = VibDanger) }
                         )
                     }
                 }
             }
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(12.dp))
 
-            Text("Keywords", style = MaterialTheme.typography.labelSmall, color = subTextColor, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(6.dp))
             val keywordsList = com.example.notivib.domain.model.parseKeywords(rule.keyword)
             if (keywordsList.isEmpty()) {
-                Text(
-                    text = "Any Keyword",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = textColor,
-                    fontWeight = FontWeight.Medium
-                )
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    contentColor = MaterialTheme.colorScheme.onSurface
+                ) {
+                    Text(
+                        text = "Any keyword",
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
             } else {
                 val displayLimit = 3
                 val visibleKeywords = keywordsList.take(displayLimit)
@@ -1095,8 +1000,8 @@ fun RuleCard(rule: AlarmRule, onDelete: (AlarmRule) -> Unit, onEdit: (AlarmRule)
                     visibleKeywords.forEach { kw ->
                         Surface(
                             shape = RoundedCornerShape(50),
-                            color = Color(0xFF333333),
-                            contentColor = Color(0xFFD9FF0B)
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            contentColor = MaterialTheme.colorScheme.onSurface
                         ) {
                             Text(
                                 text = kw,
@@ -1111,8 +1016,8 @@ fun RuleCard(rule: AlarmRule, onDelete: (AlarmRule) -> Unit, onEdit: (AlarmRule)
                     if (overflowCount > 0) {
                         Surface(
                             shape = RoundedCornerShape(50),
-                            color = Color(0xFF333333),
-                            contentColor = Color(0xFFD9FF0B)
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            contentColor = MaterialTheme.colorScheme.onSurface
                         ) {
                             Text(
                                 text = "+$overflowCount more",
@@ -1125,43 +1030,25 @@ fun RuleCard(rule: AlarmRule, onDelete: (AlarmRule) -> Unit, onEdit: (AlarmRule)
                 }
             }
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(12.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
-                    Text("Active Days", style = MaterialTheme.typography.labelSmall, color = subTextColor, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.height(4.dp))
-                    val daysMap = mapOf(1 to "M", 2 to "T", 3 to "W", 4 to "Th", 5 to "F", 6 to "S", 7 to "Su")
-                    val activeDaysString = if (rule.activeDays.size == 7) "Everyday" 
-                        else rule.activeDays.sorted().joinToString(" • ") { daysMap[it] ?: "" }
-                    Text(
-                        text = activeDaysString,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = textColor,
-                        fontWeight = FontWeight.Medium
-                    )
-                }
+                Text(
+                    text = formatActiveDays(rule.activeDays),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = subTextColor,
+                    fontWeight = FontWeight.Medium
+                )
 
-                Button(
-                    onClick = { onToggleActive(!rule.isActive) },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFF20201E),
-                        contentColor = MaterialTheme.colorScheme.primary
-                    ),
-                    shape = RoundedCornerShape(16.dp),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)
-                ) {
-                    Text(
-                        text = if (rule.isActive) "Active" else "Activate",
-                        fontWeight = FontWeight.Bold,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
+                Switch(
+                    checked = rule.isActive,
+                    onCheckedChange = onToggleActive,
+                    colors = notiVibSwitchColors(isDark)
+                )
             }
         }
     }

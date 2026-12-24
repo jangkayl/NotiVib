@@ -119,9 +119,9 @@ class ProtectedNoticeRepositoryTest {
     }
 
     @Test
-    fun upsert_overCapOf40_evictsOldest() {
+    fun upsert_overCapOf200_evictsOldest() {
         var current = emptyList<ProtectedNotice>()
-        for (i in 1..40) {
+        for (i in 1..200) {
             val notice = ProtectedNotice(
                 key = "key$i",
                 notifId = i,
@@ -133,28 +133,28 @@ class ProtectedNoticeRepositoryTest {
                 ruleName = "Rule$i"
             )
             val (updated, evicted) = upsertNoticeInList(current, notice)
-            assertFalse("Should not evict when <= 40", evicted)
+            assertFalse("Should not evict when <= 200", evicted)
             current = updated
         }
-        assertEquals(40, current.size)
-        assertEquals("key40", current.first().key)
+        assertEquals(200, current.size)
+        assertEquals("key200", current.first().key)
         assertEquals("key1", current.last().key)
 
-        // Add 41st notice
-        val notice41 = ProtectedNotice(
-            key = "key41",
-            notifId = 41,
-            packageName = "pkg41",
-            appName = "App41",
-            title = "Title41",
-            text = "Text41",
-            timeMillis = 41L,
-            ruleName = "Rule41"
+        // Add the 201st notice
+        val notice201 = ProtectedNotice(
+            key = "key201",
+            notifId = 201,
+            packageName = "pkg201",
+            appName = "App201",
+            title = "Title201",
+            text = "Text201",
+            timeMillis = 201L,
+            ruleName = "Rule201"
         )
-        val (cappedList, evicted) = upsertNoticeInList(current, notice41)
-        assertTrue("Should report eviction when over 40", evicted)
-        assertEquals(40, cappedList.size)
-        assertEquals("key41", cappedList.first().key)
+        val (cappedList, evicted) = upsertNoticeInList(current, notice201)
+        assertTrue("Should report eviction when over 200", evicted)
+        assertEquals(200, cappedList.size)
+        assertEquals("key201", cappedList.first().key)
         // Oldest (key1) should have been dropped; last should now be key2
         assertEquals("key2", cappedList.last().key)
         assertFalse(cappedList.any { it.key == "key1" })
