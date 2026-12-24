@@ -4,19 +4,12 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.example.notivib.domain.manager.ProtectedNoticeManager
-import com.example.notivib.domain.repository.ProtectedNoticeRepository
 import com.example.notivib.framework.utils.ReminderDiagnostics
-import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import javax.inject.Inject
 
-@AndroidEntryPoint
 class ProtectedNoticeReceiver : BroadcastReceiver() {
-
-    @Inject
-    lateinit var repository: ProtectedNoticeRepository
 
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action ?: return
@@ -35,9 +28,8 @@ class ProtectedNoticeReceiver : BroadcastReceiver() {
                         }
                     }
                     ACTION_REPOST -> {
-                        val notices = repository.getAll()
-                        ProtectedNoticeManager.refresh(context, notices)
-                        if (notices.isNotEmpty()) {
+                        val count = ProtectedNoticeManager.refresh(context)
+                        if (count > 0) {
                             ReminderDiagnostics.log(context, "[Protect] Re-posted after swipe")
                         }
                     }

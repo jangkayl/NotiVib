@@ -27,6 +27,9 @@ sealed class EvaluationResult {
             }
         val ringRule: AlarmRule? get() = ringMatch?.rule
         val protectRule: AlarmRule? get() = matches.firstOrNull { it.rule.protectNotification }?.rule
+
+        /** The rule to name in history: the ringing one, else the first match. */
+        val loggedRule: AlarmRule get() = ringRule ?: rule
     }
     data class Mute(val rule: AlarmRule) : EvaluationResult()
     object Ignore : EvaluationResult()
@@ -36,7 +39,11 @@ class EvaluateNotificationUseCase @Inject constructor(
     private val repository: RuleRepository,
     private val nowProvider: NowProvider = NowProvider { LocalDateTime.now() }
 ) {
-    suspend fun evaluate(packageName: String, appName: String, title: String, text: String): EvaluationResult {
+    /**
+     * [isNoise] marks status notifications (ongoing, progress, media, grouped summaries): intercept-all
+     * rules skip them, keyword rules still match, and they are never muted.
+     */
+    suspend fun evaluate(packageName: String, appName: String, title: String, text: String, isNoise: Boolean = false): EvaluationResult {
         val rules = repository.getRules().firstOrNull() ?: return EvaluationResult.Ignore
         val now = nowProvider.now()
         val normTitle = normalizeForMatch(title)
@@ -60,6 +67,7 @@ class EvaluateNotificationUseCase @Inject constructor(
                 // disable muting for every app.
                 if (!isAnyApp) isAppRuleActive = true
                 val keywords = parseKeywords(rule.keyword)
+                if (isNoise && keywords.isEmpty()) continue
                 val matchedKwList = keywords.filter { kw ->
                     val nk = normalizeForMatch(kw)
                     containsKeyword(normTitle, nk, rule.matchWholeWord) || containsKeyword(normText, nk, rule.matchWholeWord)
@@ -79,6 +87,6 @@ class EvaluateNotificationUseCase @Inject constructor(
 
         if (matches.isNotEmpty()) return EvaluationResult.TriggerAlarm(matches)
         if (isAppRuleActive) return EvaluationResult.Ignore
-        return pendingMute ?: EvaluationResult.Ignore
+        return if (isNoise) EvaluationResult.Ignore else pendingMute ?: EvaluationResult.Ignore
     }
 }

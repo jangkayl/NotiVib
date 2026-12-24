@@ -9,27 +9,38 @@ package com.example.notivib.framework.utils
  */
 object NotificationTextExtractor {
 
-    /**
-     * Combines [fragments] into a single space-separated string, trimming blanks and dropping
-     * exact duplicates (e.g. the same line appearing in both EXTRA_TEXT and EXTRA_TEXT_LINES)
-     * while preserving the original order of first appearance.
-     */
-    fun combine(fragments: List<String?>): String {
-        val seen = LinkedHashSet<String>()
-        for (raw in fragments) {
-            val trimmed = raw?.trim().orEmpty()
-            if (trimmed.isEmpty()) continue
-            seen.add(trimmed)
-        }
-        return seen.joinToString(" ")
-    }
+    private const val ELLIPSIS = "…"
 
     /**
-     * Returns a short, privacy-friendly preview of [text] (truncated to [maxLen] chars) suitable
-     * for inclusion in a diagnostic log line.
+     * Combines [fragments] into a single space-separated string, trimming blanks and dropping
+     * fragments already contained in another (e.g. the same line appearing in both EXTRA_TEXT and
+     * EXTRA_TEXT_LINES) while preserving the original order of first appearance.
      */
-    fun preview(text: String, maxLen: Int = 40): String {
-        val trimmed = text.trim()
-        return if (trimmed.length <= maxLen) trimmed else trimmed.take(maxLen) + "…"
+    fun combine(fragments: List<String?>): String {
+        val cleaned = fragments.map { repairCut(it?.trim().orEmpty()) }.filter { it.isNotEmpty() }
+        val cores = cleaned.map { it.removeSuffix(ELLIPSIS) }
+        val kept = cleaned.filterIndexed { i, fragment ->
+            val core = cores[i]
+            cleaned.indices.none { j ->
+                j != i && when {
+                    cores[j].length > core.length -> cores[j].contains(core)
+                    cores[j] == core -> {
+                        val iTruncated = fragment != core
+                        val jTruncated = cleaned[j] != core
+                        if (iTruncated != jTruncated) iTruncated else j < i
+                    }
+                    else -> false
+                }
+            }
+        }
+        return kept.joinToString(" ")
+    }
+
+    /** A source can cut text inside a surrogate pair, which would render as U+FFFD. */
+    private fun repairCut(text: String): String {
+        if (text.isEmpty()) return text
+        val last = text.last()
+        if (last != '\uFFFD' && !Character.isHighSurrogate(last)) return text
+        return text.dropLast(1).trimEnd() + ELLIPSIS
     }
 }

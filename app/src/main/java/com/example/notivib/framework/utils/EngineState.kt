@@ -40,6 +40,19 @@ object EngineState {
         return isGloballyEnabled(context)
     }
 
+    private const val KEY_LAST_PROCESSED_AT = "last_processed_at"
+
+    /** Post time of the newest notification already handled; 0 until the listener first connects. */
+    fun getLastProcessedAt(context: Context): Long {
+        return getPrefs(context).getLong(KEY_LAST_PROCESSED_AT, 0L)
+    }
+
+    fun advanceLastProcessedAt(context: Context, postTime: Long) {
+        if (postTime > getLastProcessedAt(context)) {
+            getPrefs(context).edit().putLong(KEY_LAST_PROCESSED_AT, postTime).apply()
+        }
+    }
+
     private const val KEY_SHOW_FOREGROUND_NOTIFICATION = "show_foreground_notification"
 
     fun isShowForegroundNotification(context: Context): Boolean {
